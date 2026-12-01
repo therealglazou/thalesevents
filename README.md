@@ -1,86 +1,164 @@
 # ThalesEvents
 
-Outil SaaS de création et de gestion de séminaires et webinars : comptes Administrateur / Créateur, évènements bilingues FR/EN, invitations, page publique d'inscription, validation des demandes, communications et connecteur Exchange intégré.
+A SaaS tool to create and manage seminars and webinars. It covers:
+- Administrator and Creator accounts;
+- bilingual French/English events;
+- invitations and a public registration page;
+- registration approval and communications to attendees;
+- a built-in Exchange mail connector.
 
-PHP 8.1+ · MySQL 5.7+ / MariaDB 10.4+ · aucune dépendance externe (ni Composer, ni CDN).
+PHP 8.1+ · MySQL 5.7+ / MariaDB 10.4+ · no external dependencies (no Composer, no CDN).
+
+![ThalesEvents event page: key figures, tabs and event form](docs/images/event-page.png)
+
+*An event page in the back office (French interface): remaining capacity and key figures at the top, then tabs for details, invitations, communication, registrations, invitees without response and creators.*
+
+## Features
+
+- **Accounts**:
+  - two roles, Administrator and Creator;
+  - the initial Administrator account is created on first launch;
+  - Administrators create, edit and delete accounts;
+  - anyone without an account can **request a Creator account** from the sign-in page. Administrators accept the request (the account is created and an email is sent) or decline it (the request is deleted), from their home page.
+- **Events**:
+  - Seminars, on-site or on-site and online, with a mandatory seat capacity;
+  - Webinars, always online, with an optional capacity;
+  - French and English content (English is optional), rich-text descriptions with images and links;
+  - one or more dates, an optional location and inviting authority, and a registration deadline;
+  - open or restricted invitations, with or without approval by a Creator;
+  - several Creators per event.
+- **Event lists**:
+  - an **Active / Past** selector shows one list at a time, active events by default;
+  - Administrators can also switch between **All / Mine**;
+  - every column can be sorted.
+- **Invitations and communication**:
+  - invitation emails go to addresses typed in or loaded from a text file;
+  - free-form rich-text messages can be sent to attendees, pending requests, invitees without response or any other address;
+  - one email is sent per recipient.
+- **Registrations**:
+  - a stable public registration URL that any Creator of the event can publish or take offline;
+  - remaining seats are shown and enforced;
+  - Creators confirm, unconfirm or delete registrations, and confirming emails the registrant;
+  - CSV export;
+  - a list of invitees who have not responded.
+- **Bilingual interface**: every page shows an **FR | EN** language switch at the top.
 
 ## Installation
 
-Prérequis : PHP ≥ 8.1 avec les extensions `pdo_mysql`, `mbstring`, `dom`/`xml`, `sodium`, `openssl` et `curl`, ainsi qu'un serveur MySQL accessible. Les scripts ne demandent **jamais** sudo : tout reste dans le répertoire du produit.
+Requirements:
+- PHP ≥ 8.1 with the `pdo_mysql`, `mbstring`, `dom`/`xml`, `sodium`, `openssl` and `curl` extensions;
+- on Linux, a reachable MySQL server.
 
-| Système | Commande | MySQL |
-|---------|----------|-------|
-| Linux   | `./install.sh` | serveur existant, paramètres demandés |
-| macOS   | `./install-macos.sh` (PHP via Homebrew : `brew install php`) | **installé et géré automatiquement, aucune question** |
+The scripts **never** require sudo: everything stays inside the product directory.
 
-### macOS : MySQL entièrement géré
-Le script macOS installe et administre une instance MySQL privée dans `mysql/`, sans sudo ni question :
-- **Binaires**, par ordre de préférence :
-  1. un MySQL ≥ 8.0 déjà présent (Homebrew ou paquet officiel) ;
-  2. l'archive officielle **MySQL 8.4.13 LTS** pour Apple Silicon (macOS ≥ 15), téléchargée une seule fois et vérifiée par somme MD5 ;
-  3. `brew install mysql@8.4` (Mac Intel, ou macOS antérieur à 15).
-- **Sécurité** : aucune connexion réseau, socket Unix uniquement. Les mots de passe root et applicatif sont aléatoires (`mysql/root.cnf`, `config/config.php`, droits 0600). Le compte anonyme et la base `test` sont supprimés.
-- **Cycle de vie** : `start`, `stop`, `restart` et `autostart` pilotent MySQL avec l'application. `./install-macos.sh backup` produit une sauvegarde compressée dans `storage/backups/`.
-- Relancer le script met à jour l'installation en conservant les données et les mots de passe.
-- Pour utiliser un serveur MySQL existant à la place : `TE_MYSQL=external ./install-macos.sh`. Les questions MySQL sont alors posées.
+| System | Command | MySQL |
+|--------|---------|-------|
+| Linux  | `./install.sh` | existing server; connection settings are asked for |
+| macOS  | `./install-macos.sh` (PHP via Homebrew: `brew install php`) | **installed and managed automatically, no questions asked** |
 
-Sous Linux, le script demande :
-- l'**URL de base** du service ;
-- l'adresse d'écoute (port ≥ 1024) ;
-- les informations **MySQL** : serveur, port, base, utilisateur, mot de passe ;
-- le fuseau horaire.
+Both scripts ask for:
+- the service **base URL**, as seen by users;
+- the local listening address (port ≥ 1024);
+- the time zone (defaults to the system's).
 
-Les deux scripts demandent l'URL de base, l'adresse d'écoute et le fuseau horaire (pré-rempli avec celui du système). Le script crée ensuite la base si les droits le permettent, applique le schéma, écrit `config/config.php` et démarre le serveur.
+The Linux script also asks for the **MySQL** server, port, database, user and password.
 
-Au premier accès, l'application demande de créer le **compte Administrateur** initial. Ensuite, toute personne sans compte peut **demander un compte Créateur** depuis la page de connexion. Les Administrateurs acceptent ou refusent ces demandes depuis leur page d'accueil.
+The script then:
+1. creates the database if permissions allow;
+2. applies the schema;
+3. writes `config/config.php`;
+4. starts the server.
 
-Après le remplacement des fichiers par une nouvelle version, le schéma de la base est mis à jour automatiquement au premier accès. Relancer le script d'installation n'est pas nécessaire. Configurez ensuite le connecteur dans **Connecteur Exchange**.
+On first access, the application asks you to create the initial **Administrator account**. Then configure mail sending under **Exchange connector**.
 
 ```
-./install.sh            # installer ou mettre à jour, puis démarrer
+./install.sh            # install or update, then start
 ./install.sh start|stop|restart|status|logs
-./install.sh autostart  # démarrage automatique (crontab @reboot ; LaunchAgent sous macOS)
+./install.sh autostart  # start automatically (crontab @reboot; LaunchAgent on macOS)
+./install-macos.sh backup   # macOS: compressed backup of the managed database
 ```
 
-Pour une installation non interactive, utilisez `TE_NONINTERACTIVE=1 TE_BASE_URL=… TE_DB_HOST=… TE_DB_USER=… TE_DB_PASS=… ./install.sh`.
+For an unattended installation:
 
-Relancer le script met à jour une installation existante. Les données et les secrets sont conservés et les réponses précédentes sont proposées par défaut.
+```
+TE_NONINTERACTIVE=1 TE_BASE_URL=… TE_DB_HOST=… TE_DB_USER=… TE_DB_PASS=… ./install.sh
+```
+
+### Updating
+
+Running the script again updates an existing installation. Data and secrets are kept, and previous answers are offered as defaults.
+
+Replacing the product files with a new version is also enough: the database schema is updated automatically on first access.
+
+`stop` shuts down the web server and all its worker processes, including orphaned ones, and checks that the port has been released.
+
+### macOS: fully managed MySQL
+
+The macOS script installs and runs a private MySQL instance in `mysql/`, without sudo and without asking anything.
+
+- **Binaries**, in order of preference:
+  1. an existing MySQL ≥ 8.0 (Homebrew or official package);
+  2. the official **MySQL 8.4.13 LTS** archive for Apple Silicon (macOS ≥ 15), downloaded once and checked against its MD5 checksum;
+  3. `brew install mysql@8.4` (Intel Macs, or macOS earlier than 15).
+- **Security**:
+  - no network access: the instance is reachable only through a Unix socket;
+  - random root and application passwords, stored in `mysql/root.cnf` and `config/config.php` (mode 0600);
+  - the anonymous account and the `test` database are removed.
+- **Lifecycle**: `start`, `stop`, `restart` and `autostart` control MySQL together with the application, and `backup` writes a compressed dump to `storage/backups/`.
+- To use an existing MySQL server instead, run `TE_MYSQL=external ./install-macos.sh`; the MySQL questions are then asked.
 
 ### Production
-Le serveur intégré `php -S` tourne en multi‑processus (`TE_WORKERS`, 8 par défaut). Placez un reverse proxy HTTPS devant lui et déclarez l'URL publique `https://…` comme URL de base. Un déploiement Apache classique est aussi possible : DocumentRoot `public/`, `.htaccess` fourni.
 
-## Connecteur Exchange
-| Mode | Usage |
-|------|-------|
-| Exchange Web Services | Exchange Server on‑premise (NTLM ou Basic), ou Exchange Online |
-| Microsoft Graph | Exchange Online : application Entra ID avec la permission `Mail.Send` |
-| SMTP | `smtp.office365.com:587` STARTTLS ou connecteur de réception Exchange |
-| Journal local | Recette : les messages sont écrits en `.eml` dans `storage/mail` |
+The built-in `php -S` server runs with several worker processes (`TE_WORKERS`, 8 by default). Put an HTTPS reverse proxy in front of it and use the public `https://…` URL as the base URL.
 
-Un bouton permet d'envoyer un message de test et l'historique des derniers envois est affiché.
+A standard Apache deployment also works: set the DocumentRoot to `public/`; an `.htaccess` file is provided.
+
+## Exchange connector
+
+| Mode | Use |
+|------|-----|
+| Exchange Web Services | Exchange Server on-premises (NTLM or Basic), or Exchange Online |
+| Microsoft Graph | Exchange Online: Entra ID application with the `Mail.Send` permission |
+| SMTP | `smtp.office365.com:587` with STARTTLS, or an Exchange receive connector |
+| Local log | Testing: messages are written as `.eml` files in `storage/mail` |
+
+Connector secrets are encrypted in the database. The connector page also has a button to send a test message and lists recent messages.
+
+## French / English interface
+
+Every page shows an **FR | EN** switch in the top-right corner. This covers the back office, sign-in, account requests, first launch, the public registration page and error pages.
+
+The choice is remembered in the session and in a one-year cookie. Without an explicit choice:
+- the language follows the browser;
+- the public page of an event uses the event's language.
+
+Interface texts are written in French in the code (`__('Texte')`) and translated in `lang/en.php`. Run `php bin/i18n-check.php` to list any text that is missing from the dictionary.
+
+Emails to invitees always use the event's language.
 
 ## Tests
-`php tests/e2e.php http://localhost:8080` exécute 84 vérifications de bout en bout sur une instance **vierge** en mode « Journal local ».
 
-## Interface bilingue français / anglais
-Chaque page (back-office, connexion, premier lancement, page publique d'inscription, pages d'erreur) affiche en haut à droite un sélecteur **FR | EN**. Le choix est mémorisé en session et par un cookie d'un an.
-
-Sans choix explicite, la langue suit celle du navigateur. Pour la page publique d'un évènement, c'est la langue de l'évènement qui s'applique.
-
-Les textes sont écrits en français dans le code (`__('Texte')`) et traduits dans `lang/en.php`. `php bin/i18n-check.php` signale tout texte non traduit. Les mails envoyés aux invités restent dans la langue de l'évènement.
+`php tests/e2e.php http://localhost:8080` runs 84 end-to-end checks. It needs a **fresh** instance with the connector in "Local log" mode.
 
 ## Documentation
-- `docs/ANALYSE.md` : analyse de la spécification, traçabilité des exigences, décisions sur les points ambigus, modèle de données.
-- `docs/SECURITE.md` : mesures de sécurité intégrées et points d'attention pour l'étude de cybersécurité.
 
-## Arborescence
+These documents are in French:
+- `docs/ANALYSE.md`: analysis of the functional specification, requirement traceability, decisions on ambiguous points and data model.
+- `docs/SECURITE.md`: built-in security measures and points of attention for the cybersecurity review.
+
+## Project layout
+
 ```
-install.sh, install-macos.sh, scripts/lib.sh   installation et lancement
-bin/install.php                                 création du schéma et de la configuration
-database/schema.sql                             schéma MySQL
-public/                                         racine web (index.php, router.php, assets, uploads)
-src/                                            code applicatif
-templates/                                      vues (back-office, page publique, mails)
-storage/                                        journaux, sessions, mails (mode journal), sauvegardes
-mysql/                                          (macOS) instance MySQL privée : binaires, données, journaux
+install.sh, install-macos.sh, scripts/lib.sh   installation and lifecycle scripts
+bin/install.php                                 schema and configuration setup
+bin/i18n-check.php                              English dictionary coverage check
+database/schema.sql                             MySQL schema (idempotent)
+lang/en.php                                     English translations of the interface
+public/                                         web root (index.php, router.php, assets, uploads)
+src/                                            application code
+templates/                                      views (back office, public pages, emails)
+storage/                                        logs, sessions, emails (log mode), backups
+mysql/                                          (macOS) private MySQL instance: binaries, data, logs
+docs/                                           analysis, security notes, screenshots
+tests/e2e.php                                   end-to-end test suite
 ```
