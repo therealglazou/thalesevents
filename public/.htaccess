@@ -1,0 +1,7 @@
+# Déploiement optionnel derrière Apache (DocumentRoot = public/)
+Options -Indexes
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteCond %{REQUEST_URI} \.(css|js|png|jpe?g|gif|webp|svg|ico|woff2?)$ [NC]
+RewriteRule ^ - [L]
+RewriteRule ^ index.php [L,QSA]

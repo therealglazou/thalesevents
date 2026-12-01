@@ -1,0 +1,44 @@
+# ThalesEvents – Mesures de sécurité intégrées (v1.0.0)
+
+Ce document prépare l'étude de cybersécurité prévue à chaque version. Il liste les mesures intégrées et les points à vérifier en priorité pendant l'audit.
+
+## Authentification et sessions
+- Mots de passe hachés avec `password_hash` (bcrypt par défaut, ré-hachage automatique). 12 caractères minimum, avec au moins une lettre et un chiffre.
+- Vérification du mot de passe en temps constant, y compris quand le compte n'existe pas.
+- Limitation des tentatives : 5 échecs par compte et 20 par adresse IP sur 15 minutes.
+- Le cookie de session porte les attributs `HttpOnly` et `SameSite=Lax`, ainsi que `Secure` si l'URL de base est en HTTPS. La session utilise le mode strict, son identifiant est régénéré à la connexion et elle expire après 2 h d'inactivité.
+- Un changement de mot de passe invalide les autres sessions de l'utilisateur.
+
+## Autorisations
+- Chaque action sur un évènement passe par `Auth::canManageEvent()`, qui exige d'être Créateur associé à l'évènement ou Administrateur.
+- Les pages d'administration (comptes, connecteur) sont réservées aux Administrateurs. Un Administrateur ne peut ni supprimer son propre compte ni retirer ses propres droits.
+- Les identifiants d'URL publique font 24 caractères aléatoires (`random_int`). Ils sont non devinables et ne changent jamais.
+
+## Injections et XSS
+- Toutes les requêtes SQL sont préparées (PDO, émulation désactivée).
+- Tout l'affichage est échappé (`e()`).
+- Le texte riche est filtré côté serveur par liste blanche (`HtmlSanitizer`). Il ne conserve que les balises et attributs autorisés, et les URL `http(s)`, `mailto` ou relatives. Les scripts, les gestionnaires `on*`, `javascript:`, les styles, les iframes et le SVG sont retirés.
+- Une Content-Security-Policy stricte s'applique : `script-src 'self'`, aucun script ni style en ligne. S'y ajoutent `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, et HSTS en HTTPS.
+- L'export CSV neutralise les formules (`= + - @` en début de cellule).
+- Les en-têtes des mails sont débarrassés de CR/LF et les adresses sont validées.
+
+## CSRF et abus
+- Un jeton CSRF est exigé sur toutes les requêtes POST, y compris le formulaire public et le téléversement d'images.
+- Le formulaire public est protégé par un pot de miel et limité à 30 soumissions par heure et par IP.
+- Les envois sont limités à 2 000 destinataires par lot. Chaque destinataire reçoit son propre mail, pour qu'aucune adresse ne soit divulguée aux autres.
+
+## Fichiers
+- Les images téléversées sont contrôlées par `getimagesize` : PNG, JPEG, GIF ou WebP uniquement, 5 Mo maximum. Le nom de fichier est aléatoire et le SVG est refusé. Ces images sont servies avec `CSP: sandbox` et ne peuvent pas être exécutées (routeur + `.htaccess`).
+- Les fichiers d'adresses sont limités à 2 Mo et traités comme du texte.
+- Le routeur du serveur intégré ne sert en direct que des extensions statiques sous `assets/` et `uploads/`.
+
+## Secrets
+- `config/config.php` (identifiants MySQL, `app_secret`) est créé avec les droits 0600.
+- Les secrets du connecteur Exchange sont chiffrés en base avec libsodium (`secretbox`), avec une clé dérivée de `app_secret`.
+- La vérification TLS est activée par défaut pour les connexions EWS, Graph et SMTP.
+
+## Points d'attention pour l'audit
+1. Le serveur `php -S` est imposé par l'exigence « sans sudo ». En production, il est recommandé de placer un reverse proxy TLS devant (nginx, Apache ou équilibreur d'entreprise) et d'écouter sur `127.0.0.1`.
+2. Envois synchrones : un très gros lot mobilise un processus PHP pendant toute sa durée (`TE_WORKERS` processus disponibles).
+3. La limitation de débit se fait par IP : derrière un proxy, `REMOTE_ADDR` est celle du proxy.
+4. Le mode « Journal local » écrit les mails, données personnelles comprises, dans `storage/mail`. Il est réservé à la recette.

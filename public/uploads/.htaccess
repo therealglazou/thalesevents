@@ -1,0 +1,9 @@
+# Aucun script n'est exécuté depuis ce répertoire
+<IfModule mod_php.c>
+  php_flag engine off
+</IfModule>
+<FilesMatch "\.(?i:php\d?|phtml|phar|pl|py|cgi|sh)$">
+  Require all denied
+</FilesMatch>
+Header set Content-Security-Policy "default-src 'none'; sandbox"
+Header set X-Content-Type-Options "nosniff"
