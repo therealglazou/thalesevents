@@ -221,6 +221,25 @@ preg_match('#/e/([A-Za-z0-9]{24})#', $bob->body, $m);
 $visitor->get('/e/' . ($m[1] ?? '') . '?lang=en');
 check('Page anglaise : repli sur le contenu français', str_contains($visitor->body, 'Atelier Cybersécurité') && str_contains($visitor->body, 'Register'));
 
+echo "Évènements actifs et passés\n";
+$bob->get('/events/new');
+$bob->post('/events/new', array_merge($form, ['title_fr' => 'Colloque Archivé', 'title_en' => '', 'invitation_type' => 'open', 'allowed_emails' => '',
+    'registration_deadline' => date('Y-m-d\TH:i', strtotime('-15 days')),
+    'date_day' => [date('Y-m-d', strtotime('-12 days')), date('Y-m-d', strtotime('-10 days'))], 'date_start' => ['09:00', '09:00'], 'date_end' => ['12:00', '12:00']]));
+$bob->post('/events/new', array_merge($form, ['title_fr' => 'Forum En Cours', 'title_en' => '', 'invitation_type' => 'open', 'allowed_emails' => '',
+    'date_day' => [date('Y-m-d', strtotime('-3 days')), date('Y-m-d', strtotime('+3 days'))], 'date_start' => ['09:00', '09:00'], 'date_end' => ['12:00', '12:00']]));
+$bob->get('/events');
+$posPast = strpos($bob->body, 'id="past-events"');
+$posOld = strpos($bob->body, 'Colloque Archivé');
+$posMixed = strpos($bob->body, 'Forum En Cours');
+$posFuture = strpos($bob->body, 'Journée Innovation');
+check('Deux sections : actifs puis passés', strpos($bob->body, 'id="active-events"') !== false && $posPast > strpos($bob->body, 'id="active-events"'));
+check('Évènement dont toutes les dates sont passées : section « passés »', $posOld > $posPast);
+check('Évènement avec une date passée et une future : section « actifs »', $posMixed !== false && $posMixed < $posPast);
+check('Évènement futur : section « actifs »', $posFuture < $posPast);
+$admin->get('/events');
+check('Séparation identique pour l\'Administrateur', strpos($admin->body, 'Colloque Archivé') > strpos($admin->body, 'id="past-events"') && strpos($admin->body, 'Journée Innovation') < strpos($admin->body, 'id="past-events"'));
+
 echo "Listes et partage\n";
 $bob->get('/events');
 check('Liste Créateur : colonnes', str_contains($bob->body, 'Demandes non confirmées') && str_contains($bob->body, 'Capacité restante') && str_contains($bob->body, 'Journée Innovation'));

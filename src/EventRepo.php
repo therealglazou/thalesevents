@@ -5,6 +5,7 @@ final class EventRepo
 {
     private const LIST_SQL = "SELECT e.*,
         (SELECT MIN(CONCAT(d.event_date, ' ', d.start_time)) FROM event_dates d WHERE d.event_id = e.id) AS first_date,
+        (SELECT MAX(CONCAT(d.event_date, ' ', d.end_time)) FROM event_dates d WHERE d.event_id = e.id) AS last_end,
         (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id AND r.status = 'confirmed') AS confirmed_count,
         (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id AND r.status = 'pending') AS pending_count
         FROM events e";
@@ -18,6 +19,19 @@ final class EventRepo
             $rows = Db::all(self::LIST_SQL . ' JOIN event_creators ec ON ec.event_id = e.id AND ec.user_id = ? ORDER BY e.created_at DESC', [$user['id']]);
         }
         return array_map([self::class, 'decorate'], $rows);
+    }
+
+    /**
+     * Sépare une liste en évènements actifs (au moins une date présente ou future), triés de la plus proche
+     * à la plus lointaine, et évènements passés, du plus récent au plus ancien.
+     */
+    public static function splitByTime(array $events): array
+    {
+        $active = array_values(array_filter($events, static fn($e) => !$e['is_past']));
+        $past = array_values(array_filter($events, static fn($e) => $e['is_past']));
+        usort($active, static fn($a, $b) => strcmp((string) $a['first_date'], (string) $b['first_date']));
+        usort($past, static fn($a, $b) => strcmp((string) $b['last_end'], (string) $a['last_end']));
+        return [$active, $past];
     }
 
     public static function find(int $id): ?array
@@ -39,6 +53,8 @@ final class EventRepo
         $e['capacity'] = $e['capacity'] !== null ? (int) $e['capacity'] : null;
         $e['remaining'] = $e['capacity'] ? max(0, $e['capacity'] - $e['confirmed_count'] - $e['pending_count']) : null;
         $e['deadline_passed'] = strtotime($e['registration_deadline']) < time();
+        // Évènement passé : toutes ses dates sont terminées (fin de la dernière séance dépassée)
+        $e['is_past'] = !empty($e['last_end']) && strtotime($e['last_end']) < time();
         return $e;
     }
 

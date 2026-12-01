@@ -11,8 +11,10 @@ final class EventController
     {
         $u = Auth::requireLogin();
         $all = Auth::isAdmin() && query('scope', 'all') === 'all';
+        [$active, $past] = EventRepo::splitByTime(EventRepo::listFor($u, $all));
         render('events/index', [
-            'events'          => EventRepo::listFor($u, $all),
+            'active'          => $active,
+            'past'            => $past,
             'scopeAll'        => $all,
             'accountRequests' => Auth::isAdmin() ? AccountRequestController::pending() : null,
         ]);

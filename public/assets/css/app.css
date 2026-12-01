@@ -331,3 +331,21 @@ body { overflow-x: hidden; }
 .requests { border-left: 4px solid var(--warn); }
 .requests .cardhead h2 { display: flex; align-items: center; gap: 10px; }
 .requests__empty { padding: 14px 24px; margin: 0; }
+.eventgroup { margin-bottom: 36px; }
+.eventgroup__title { font-size: 20px; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+.eventgroup__hint { margin: 0 0 12px; }
+.eventgroup__empty { margin: 0; }
+.eventgroup--past .eventgroup__title { color: var(--ink-2); }
+.table--past tbody tr { background: #fbfbfd; }
+.table--past .rowlink { color: var(--ink-2); }
+/* Colonnes identiques dans les tableaux « actifs » et « passés » */
+@media (min-width: 961px) {
+  .table--events { table-layout: fixed; }
+  .table--events th:nth-child(1) { width: 30%; }
+  .table--events th:nth-child(2) { width: 16%; }
+  .table--events th:nth-child(3) { width: 10%; }
+  .table--events th:nth-child(4) { width: 16%; }
+  .table--events th:nth-child(5) { width: 14%; }
+  .table--events th:nth-child(6) { width: 14%; }
+  .table--events th { white-space: normal; }
+}

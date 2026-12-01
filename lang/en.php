@@ -413,4 +413,13 @@ return [
     'Votre demande de compte Créateur a été acceptée par un Administrateur. Vous pouvez dès maintenant créer et gérer vos séminaires et webinars.' => 'Your Creator account request has been approved by an Administrator. You can now create and manage your seminars and webinars.',
     'celui que vous avez choisi lors de votre demande' => 'the one you chose when making your request',
     'Message envoyé via ThalesEvents.' => 'Message sent via ThalesEvents.',
+
+    // --- Évènements actifs / passés
+    'Évènements actifs' => 'Active events',
+    'Au moins une date est en cours ou à venir — du plus proche au plus lointain.' => 'At least one date is ongoing or upcoming — soonest first.',
+    'Aucun évènement actif.' => 'No active events.',
+    'Évènements passés' => 'Past events',
+    'Toutes les dates sont terminées — du plus récent au plus ancien.' => 'All dates are over — most recent first.',
+    'Aucun évènement passé.' => 'No past events.',
+    'Terminé' => 'Ended',
 ];

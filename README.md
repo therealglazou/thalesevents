@@ -60,7 +60,7 @@ Le serveur intégré `php -S` tourne en multi‑processus (`TE_WORKERS`, 8 par d
 Un bouton permet d'envoyer un message de test et l'historique des derniers envois est affiché.
 
 ## Tests
-`php tests/e2e.php http://localhost:8080` exécute 77 vérifications de bout en bout sur une instance **vierge** en mode « Journal local ».
+`php tests/e2e.php http://localhost:8080` exécute 82 vérifications de bout en bout sur une instance **vierge** en mode « Journal local ».
 
 ## Interface bilingue français / anglais
 Chaque page (back-office, connexion, premier lancement, page publique d'inscription, pages d'erreur) affiche en haut à droite un sélecteur **FR | EN**. Le choix est mémorisé en session et par un cookie d'un an.
