@@ -131,7 +131,7 @@ do_start() {
   url="$("$PHP_BIN" -r '$c=require $argv[1]; echo $c["base_url"];' "$APP_DIR/config/config.php")"
   if port_in_use "$listen"; then die "Le port de $listen est déjà utilisé. Modifiez l'adresse d'écoute en relançant l'installation."; fi
   mkdir -p "$(dirname "$LOG_FILE")"
-  info "Démarrage du serveur sur $listen…"
+  info "Démarrage du serveur sur ${listen}…"
   (
     cd "$APP_DIR" || exit 1
     PHP_CLI_SERVER_WORKERS="${TE_WORKERS:-8}" nohup "$PHP_BIN" \
