@@ -66,6 +66,18 @@ final class Lang
         self::$current = in_array($lang, self::SUPPORTED, true) ? $lang : 'fr';
     }
 
+    /** Exécute $fn dans une autre langue (ex. mail dans la langue du destinataire), puis rétablit la langue courante. */
+    public static function with(string $lang, callable $fn): mixed
+    {
+        $previous = self::$current;
+        self::use($lang);
+        try {
+            return $fn();
+        } finally {
+            self::$current = $previous;
+        }
+    }
+
     public static function current(): string
     {
         return self::$current;

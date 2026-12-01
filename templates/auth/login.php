@@ -18,6 +18,9 @@
         <input type="password" name="password" required autocomplete="current-password"></label>
       <button class="btn btn--primary btn--block" type="submit"><?= e(__('Se connecter')) ?></button>
     </form>
-    <p class="muted small"><?= e(__('Pas de compte ? Contactez un Administrateur ThalesEvents.')) ?></p>
+    <div class="login__register">
+      <p class="muted small"><?= e(__('Pas encore de compte ?')) ?></p>
+      <a class="btn btn--secondary btn--block" href="<?= e(url('register')) ?>"><?= e(__('Demander un compte Créateur')) ?></a>
+    </div>
   </div>
 </section>

@@ -11,7 +11,11 @@ final class EventController
     {
         $u = Auth::requireLogin();
         $all = Auth::isAdmin() && query('scope', 'all') === 'all';
-        render('events/index', ['events' => EventRepo::listFor($u, $all), 'scopeAll' => $all]);
+        render('events/index', [
+            'events'          => EventRepo::listFor($u, $all),
+            'scopeAll'        => $all,
+            'accountRequests' => Auth::isAdmin() ? AccountRequestController::pending() : null,
+        ]);
     }
 
     // ------------------------------------------------------------------ création / édition

@@ -1,4 +1,4 @@
-# ThalesEvents – Mesures de sécurité intégrées (v1.3.0)
+# ThalesEvents – Mesures de sécurité intégrées (v1.4.0)
 
 Ce document prépare l'étude de cybersécurité prévue à chaque version. Il liste les mesures intégrées et les points à vérifier en priorité pendant l'audit.
 
@@ -26,6 +26,12 @@ Ce document prépare l'étude de cybersécurité prévue à chaque version. Il l
 - Un jeton CSRF est exigé sur toutes les requêtes POST, y compris le formulaire public et le téléversement d'images.
 - Le formulaire public est protégé par un pot de miel et limité à 30 soumissions par heure et par IP.
 - Les envois sont limités à 2 000 destinataires par lot. Chaque destinataire reçoit son propre mail, pour qu'aucune adresse ne soit divulguée aux autres.
+
+## Demandes de compte (formulaire public)
+- Le rôle est imposé côté serveur : un champ `role` ajouté au formulaire est ignoré, et une demande ne peut produire qu'un compte Créateur.
+- Le mot de passe est soumis à la même politique que les autres comptes et haché dès la réception.
+- Le formulaire exige un jeton CSRF, contient un pot de miel et est limité à 5 demandes par heure et par IP. Les actions accepter et refuser sont réservées aux Administrateurs et exigent un jeton CSRF.
+- Point d'attention pour l'audit (énumération de comptes) : le formulaire indique si une adresse a déjà un compte ou une demande en attente. C'est un choix d'ergonomie, que l'on peut remplacer par un message neutre si l'audit l'exige.
 
 ## Sélecteur de langue
 - La route `/lang/{fr|en}?back=…` n'accepte comme retour qu'un chemin interne. Les URL absolues, `//hote` et les caractères de contrôle sont refusés, ce qui empêche toute redirection ouverte. Le cookie de langue porte les attributs `HttpOnly`, `SameSite=Lax` et `Secure` en HTTPS.

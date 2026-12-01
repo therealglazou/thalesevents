@@ -20,6 +20,7 @@ fonctionnant sans `sudo`.
 | C1 | Comptes Administrateur / Créateur : mail, nom, prénom, mot de passe | Table `users` |
 | C2 | Premier lancement : création du premier Administrateur | Écran `/setup` actif tant qu'aucun compte n'existe |
 | C3 | Admin : créer/éditer/supprimer Admins et Créateurs | `/admin/users` |
+| C3b | (1er décembre 2026) Demande de compte Créateur depuis la page de connexion, avec toutes les informations dont le mot de passe. Liste des demandes sur l'accueil des Administrateurs, au‑dessus de leurs évènements. Acceptation : compte créé et mail d'acceptation. Refus : demande définitivement retirée | `/register`, table `account_requests`, bloc « Demandes de compte Créateur » de `/events`, mail `mail/account_accepted` |
 | C4 | Créateur : CRUD de ses évènements, partage à un autre Créateur sans perdre ses droits | Table `event_creators` (N‑N) |
 | C5 | Liste des évènements du Créateur : titre, 1re date, inscrits, demandes non confirmées, capacité restante, date de création, tri par colonne | `/events` (tri client sur chaque colonne) |
 | C6 | Admin : liste de tous les évènements + droits Créateur partout | Contrôle d'accès `Auth::canManageEvent()` |
@@ -63,12 +64,20 @@ fonctionnant sans `sudo`.
 10. **« Format CVS »** : interprété comme **CSV**.
 11. **Contenu anglais optionnel** (demande du 1er décembre 2026) : seul le titre français est obligatoire. Un champ anglais vide (titre, description, lieu, autorité invitante) est remplacé par la version française sur la page publique et dans les mails. L'interface de la page publique (libellés, boutons) reste traduite.
 12. **Interface bilingue** (demande du 1er décembre 2026) : toute l'interface est en français et en anglais, avec un sélecteur FR | EN en haut de chaque page. Le choix est mémorisé (session + cookie). À défaut, la langue suit le navigateur, ou la langue de l'évènement pour la page publique. Les mails aux invités suivent la langue de l'évènement, quelle que soit la langue de l'Administrateur ou du Créateur qui les envoie. Les données saisies (titres, noms) ne sont pas traduites.
-13. **Lieu** : optionnel selon la spec. Pour un Webinar, il peut contenir le lien de connexion.
+13. **Demandes de compte Créateur** :
+    - le mot de passe est haché dès la réception et n'est jamais stocké en clair ;
+    - une seule demande en attente par adresse ; une adresse qui a déjà un compte est refusée ;
+    - le mail d'acceptation est envoyé dans la langue utilisée par le demandeur ;
+    - aucun mail n'est envoyé en cas de refus, conformément à la demande ;
+    - les Administrateurs ne sont pas prévenus par mail d'une nouvelle demande : la liste est visible sur leur page d'accueil ;
+    - le formulaire est limité à 5 demandes par heure et par poste, et protégé par un pot de miel.
+14. **Lieu** : optionnel selon la spec. Pour un Webinar, il peut contenir le lien de connexion.
 
 ## 4. Modèle de données
 
 ```
 users(id, email*, first_name, last_name, password_hash, role[admin|creator], created_at)
+account_requests(id, email*, first_name, last_name, password_hash, language, ip, created_at)
 events(id, type[seminar|webinar], format[onsite|hybrid|remote], language[fr|en],
        title_fr, title_en, description_fr, description_en, location_fr, location_en,
        authority_fr, authority_en, invitation_type[open|restricted],

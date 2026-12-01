@@ -22,6 +22,7 @@ set_exception_handler(static function (Throwable $e): void {
     echo View::render('error', ['code' => 500, 'title' => __('Erreur interne'), 'message' => Config::get('debug') ? $e->getMessage() : __("Une erreur inattendue s'est produite.")], 'layout_public');
 });
 
+Schema::ensureUpToDate();
 Auth::startSession();
 Lang::init();
 
@@ -50,6 +51,11 @@ $r->get('/setup', [AuthController::class, 'setupForm']);
 $r->post('/setup', [AuthController::class, 'setup']);
 $r->get('/login', [AuthController::class, 'loginForm']);
 $r->post('/login', [AuthController::class, 'login']);
+$r->get('/register', [AccountRequestController::class, 'form']);
+$r->post('/register', [AccountRequestController::class, 'submit']);
+$r->get('/register/sent', [AccountRequestController::class, 'sent']);
+$r->post('/admin/account-requests/{id}/accept', [AccountRequestController::class, 'accept']);
+$r->post('/admin/account-requests/{id}/refuse', [AccountRequestController::class, 'refuse']);
 $r->post('/logout', [AuthController::class, 'logout']);
 $r->get('/profile', [AuthController::class, 'profileForm']);
 $r->post('/profile', [AuthController::class, 'profile']);

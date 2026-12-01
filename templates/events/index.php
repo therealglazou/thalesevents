@@ -2,6 +2,42 @@
 $title = __('Évènements');
 $L = Lang::current();
 ?>
+<?php if ($accountRequests !== null): ?>
+<section class="card card--flush requests" aria-labelledby="requests-title">
+  <div class="cardhead">
+    <h2 id="requests-title"><?= e(__('Demandes de compte Créateur')) ?><?php if ($accountRequests): ?> <span class="pill pill--warn"><?= count($accountRequests) ?></span><?php endif; ?></h2>
+  </div>
+  <?php if (!$accountRequests): ?>
+    <p class="muted requests__empty"><?= e(__('Aucune demande de compte en attente.')) ?></p>
+  <?php else: ?>
+  <div class="tablewrap">
+  <table class="table" data-sortable>
+    <thead><tr>
+      <th data-sort="text"><?= e(__('Nom')) ?></th><th data-sort="text"><?= e(__('Prénom')) ?></th><th data-sort="text"><?= e(__('Adresse e-mail')) ?></th>
+      <th data-sort="text"><?= e(__('Date de la demande')) ?></th><th class="nosort"><span class="sr-only"><?= e(__('Actions')) ?></span></th>
+    </tr></thead>
+    <tbody>
+    <?php foreach ($accountRequests as $ar): $who = $ar['first_name'] . ' ' . $ar['last_name']; ?>
+      <tr>
+        <td><strong><?= e($ar['last_name']) ?></strong></td>
+        <td><?= e($ar['first_name']) ?></td>
+        <td><?= e($ar['email']) ?></td>
+        <td data-value="<?= e($ar['created_at']) ?>"><?= e(fmt_datetime($ar['created_at'])) ?></td>
+        <td class="actions">
+          <form method="post" action="<?= e(url('admin/account-requests/' . $ar['id'] . '/accept')) ?>" data-confirm="<?= e(__('Créer le compte Créateur de %s (%s) ?', $who, $ar['email'])) ?>"><?= Csrf::field() ?>
+            <button class="btn btn--sm btn--primary" type="submit"><?= e(__('Accepter')) ?></button></form>
+          <form method="post" action="<?= e(url('admin/account-requests/' . $ar['id'] . '/refuse')) ?>" data-confirm="<?= e(__('Refuser définitivement la demande de %s ?', $who)) ?>"><?= Csrf::field() ?>
+            <button class="btn btn--sm btn--danger" type="submit"><?= e(__('Refuser')) ?></button></form>
+        </td>
+      </tr>
+    <?php endforeach; ?>
+    </tbody>
+  </table>
+  </div>
+  <?php endif; ?>
+</section>
+<?php endif; ?>
+
 <div class="pagehead">
   <div>
     <p class="eyebrow"><?= e($scopeAll ? __('Tous les Créateurs') : __('Mes évènements')) ?></p>

@@ -114,3 +114,17 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   created_at DATETIME NOT NULL,
   KEY idx_rl (bucket, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Demandes de création de compte Créateur (formulaire public de la page de connexion).
+-- Le mot de passe est haché dès la réception : il n'est jamais stocké en clair.
+CREATE TABLE IF NOT EXISTS account_requests (
+  id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  email         VARCHAR(190) NOT NULL,
+  first_name    VARCHAR(100) NOT NULL,
+  last_name     VARCHAR(100) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  language      ENUM('fr','en') NOT NULL DEFAULT 'fr',
+  ip            VARCHAR(45) NULL,
+  created_at    DATETIME NOT NULL,
+  UNIQUE KEY uq_account_requests_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

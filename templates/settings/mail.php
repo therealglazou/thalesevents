@@ -3,7 +3,7 @@ $title = __('Connecteur Exchange');
 $sel = static fn($a, $b) => $a === $b ? 'selected' : '';
 $kinds = [
     'invitation' => __('invitation'), 'confirmation' => __('confirmation'), 'acknowledgement' => __('accusé de réception'),
-    'status' => __('changement de statut'), 'communication' => __('communication'), 'test' => __('test'), 'other' => __('autre'),
+    'status' => __('changement de statut'), 'communication' => __('communication'), 'test' => __('test'), 'account' => __('création de compte'), 'other' => __('autre'),
 ];
 ?>
 <div class="pagehead">
