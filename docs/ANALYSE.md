@@ -14,7 +14,7 @@ fonctionnant sans `sudo`.
 | G1 | SaaS, PHP, MySQL | PHP ≥ 8.1 sans framework ni dépendance Composer, PDO MySQL |
 | G2 | Connecteur Exchange intégré | `src/Mailer.php` : 3 transports — **EWS** (Exchange on‑premise / Online), **Microsoft Graph** (Exchange Online, OAuth2 client credentials), **SMTP** (STARTTLS + AUTH LOGIN, ex. `smtp.office365.com`). Mode « journal » (fichiers .eml) pour la recette |
 | G3 | Script d'installation et de lancement Linux demandant URL de base + infos MySQL | `install.sh` |
-| G4 | Script macOS | `install-macos.sh` (compatible bash 3.2 / BSD) |
+| G4 | Script macOS | `install-macos.sh` (compatible bash 3.2 / BSD). **MySQL installé et géré automatiquement sans aucune question** : instance privée par socket Unix, mots de passe aléatoires, démarrage/arrêt/sauvegarde intégrés |
 | G5 | Sans droits sudo | Tout est installé dans le répertoire du produit ; serveur `php -S` sur port non privilégié ; aucun fichier système modifié |
 | G6 | Charte visuelle proche de thalesgroup.com | Bleu nuit Thales `#242A75`, turquoise `#00BBDD`, fonds blancs/gris clair, typographie sans‑serif sobre, bandeau sombre, cartes aérées |
 | C1 | Comptes Administrateur / Créateur : mail, nom, prénom, mot de passe | Table `users` |

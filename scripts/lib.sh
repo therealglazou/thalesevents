@@ -44,6 +44,15 @@ cfg() {
   fi
 }
 
+# has_hook nom : vrai si le script appelant définit cette fonction (ex. gestion MySQL sous macOS)
+has_hook() { declare -F "$1" >/dev/null 2>&1; }
+
+default_timezone() {
+  local tz=""
+  if [ -L /etc/localtime ]; then tz="$(readlink /etc/localtime | sed -n 's#.*zoneinfo/##p')"; fi
+  printf '%s' "${tz:-Europe/Paris}"
+}
+
 check_php() {
   command -v "$PHP_BIN" >/dev/null 2>&1 || die "PHP est introuvable. $(php_install_hint)"
   "$PHP_BIN" "$APP_DIR/bin/install.php" check || die "Prérequis PHP non satisfaits. $(php_install_hint)"
@@ -82,19 +91,25 @@ do_install() {
   local lport="${TE_LISTEN##*:}"
   [ "$lport" -ge 1024 ] 2>/dev/null || die "Sans droits administrateur, le port doit être ≥ 1024 (placez un reverse proxy devant pour 80/443)."
   echo
-  info "Base de données MySQL"
-  ask TE_DB_HOST "Serveur MySQL" "$(cfg db.host 127.0.0.1)"
-  ask TE_DB_PORT "Port MySQL" "$(cfg db.port 3306)"
-  ask TE_DB_NAME "Nom de la base" "$(cfg db.name thalesevents)"
-  ask TE_DB_USER "Utilisateur MySQL" "$(cfg db.user thalesevents)"
-  if [ "$has_cfg" = 1 ]; then
-    ask_secret TE_DB_PASS "Mot de passe MySQL (laisser vide pour conserver l'actuel)"
-    [ -z "${TE_DB_PASS:-}" ] && TE_DB_PASS="$(cfg db.pass)"
+  if has_hook db_managed_enabled && db_managed_enabled; then
+    # Base MySQL installée et administrée par le script : aucune question posée
+    info "Base de données MySQL (installée et gérée automatiquement)"
+    db_managed_setup
   else
-    ask_secret TE_DB_PASS "Mot de passe MySQL"
+    info "Base de données MySQL"
+    ask TE_DB_HOST "Serveur MySQL" "$(cfg db.host 127.0.0.1)"
+    ask TE_DB_PORT "Port MySQL" "$(cfg db.port 3306)"
+    ask TE_DB_NAME "Nom de la base" "$(cfg db.name thalesevents)"
+    ask TE_DB_USER "Utilisateur MySQL" "$(cfg db.user thalesevents)"
+    if [ "$has_cfg" = 1 ]; then
+      ask_secret TE_DB_PASS "Mot de passe MySQL (laisser vide pour conserver l'actuel)"
+      [ -z "${TE_DB_PASS:-}" ] && TE_DB_PASS="$(cfg db.pass)"
+    else
+      ask_secret TE_DB_PASS "Mot de passe MySQL"
+    fi
+    TE_DB_SOCKET="${TE_DB_SOCKET:-$(cfg db.socket)}"
   fi
-  TE_DB_SOCKET="${TE_DB_SOCKET:-$(cfg db.socket)}"
-  ask TE_TIMEZONE "Fuseau horaire" "$(cfg timezone Europe/Paris)"
+  ask TE_TIMEZONE "Fuseau horaire" "$(cfg timezone "$(default_timezone)")"
   export TE_BASE_URL TE_LISTEN TE_DB_HOST TE_DB_PORT TE_DB_NAME TE_DB_USER TE_DB_PASS TE_TIMEZONE TE_DB_SOCKET
   echo
   mkdir -p "$APP_DIR/storage/logs" "$APP_DIR/storage/sessions" "$APP_DIR/storage/mail" "$APP_DIR/public/uploads"
@@ -102,13 +117,14 @@ do_install() {
   "$PHP_BIN" "$APP_DIR/bin/install.php" install || die "L'installation a échoué."
   ok "Installation terminée."
   echo
-  if is_running; then do_stop; fi
+  if is_running; then stop_app; fi
   do_start
 }
 
 do_start() {
   [ -f "$APP_DIR/config/config.php" ] || die "ThalesEvents n'est pas installé : lancez d'abord ce script sans argument."
   check_php
+  if has_hook db_managed_start; then db_managed_start; fi
   if is_running; then ok "ThalesEvents est déjà démarré (PID $(cat "$PID_FILE"))."; return 0; fi
   local listen url
   listen="$("$PHP_BIN" "$APP_DIR/bin/install.php" listen)"
@@ -140,6 +156,11 @@ do_start() {
 }
 
 do_stop() {
+  stop_app
+  if has_hook db_managed_stop; then db_managed_stop; fi
+}
+
+stop_app() {
   if is_running; then
     local pid; pid="$(cat "$PID_FILE")"
     # Arrête le serveur et ses processus de travail
@@ -156,6 +177,7 @@ do_stop() {
 }
 
 do_status() {
+  if has_hook db_managed_status; then db_managed_status || true; fi
   if is_running; then ok "ThalesEvents fonctionne (PID $(cat "$PID_FILE")) sur $("$PHP_BIN" "$APP_DIR/bin/install.php" listen)."
   else info "ThalesEvents est arrêté."; return 3; fi
 }
@@ -171,10 +193,12 @@ Usage : $0 [commande]
   status       Indique si le serveur fonctionne
   autostart    Démarre automatiquement ThalesEvents à l'ouverture de session / au redémarrage
   logs         Affiche le journal du serveur
+$(has_hook do_backup && echo "  backup       Sauvegarde la base MySQL gérée dans storage/backups")
 
 Variables d'environnement facultatives (installation non interactive avec TE_NONINTERACTIVE=1) :
   TE_BASE_URL TE_LISTEN TE_DB_HOST TE_DB_PORT TE_DB_NAME TE_DB_USER TE_DB_PASS TE_DB_SOCKET TE_TIMEZONE
   TE_WORKERS (processus PHP, défaut 8)  PHP_BIN (chemin de php)
+  macOS : TE_MYSQL=external (serveur MySQL existant)  TE_MYSQL_BINDIR (binaires MySQL à utiliser)
 EOF
 }
 
@@ -187,6 +211,7 @@ main() {
     status) do_status ;;
     autostart) do_autostart ;;
     logs) tail -n 100 -f "$LOG_FILE" ;;
+    backup) has_hook do_backup || die "Commande indisponible sur ce système."; do_backup ;;
     -h|--help|help) usage ;;
     *) usage; exit 1 ;;
   esac

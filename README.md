@@ -8,18 +8,29 @@ PHP 8.1+ · MySQL 5.7+ / MariaDB 10.4+ · aucune dépendance externe (ni Compose
 
 Prérequis : PHP ≥ 8.1 avec les extensions `pdo_mysql`, `mbstring`, `dom`/`xml`, `sodium`, `openssl` et `curl`, ainsi qu'un serveur MySQL accessible. Les scripts ne demandent **jamais** sudo : tout reste dans le répertoire du produit.
 
-| Système | Commande |
-|---------|----------|
-| Linux   | `./install.sh` |
-| macOS   | `./install-macos.sh` (PHP via Homebrew : `brew install php`) |
+| Système | Commande | MySQL |
+|---------|----------|-------|
+| Linux   | `./install.sh` | serveur existant, paramètres demandés |
+| macOS   | `./install-macos.sh` (PHP via Homebrew : `brew install php`) | **installé et géré automatiquement, aucune question** |
 
-Le script demande :
+### macOS : MySQL entièrement géré
+Le script macOS installe et administre une instance MySQL privée dans `mysql/`, sans sudo ni question :
+- **Binaires**, par ordre de préférence :
+  1. un MySQL ≥ 8.0 déjà présent (Homebrew ou paquet officiel) ;
+  2. l'archive officielle **MySQL 8.4.13 LTS** pour Apple Silicon (macOS ≥ 15), téléchargée une seule fois et vérifiée par somme MD5 ;
+  3. `brew install mysql@8.4` (Mac Intel, ou macOS antérieur à 15).
+- **Sécurité** : aucune connexion réseau, socket Unix uniquement. Les mots de passe root et applicatif sont aléatoires (`mysql/root.cnf`, `config/config.php`, droits 0600). Le compte anonyme et la base `test` sont supprimés.
+- **Cycle de vie** : `start`, `stop`, `restart` et `autostart` pilotent MySQL avec l'application. `./install-macos.sh backup` produit une sauvegarde compressée dans `storage/backups/`.
+- Relancer le script met à jour l'installation en conservant les données et les mots de passe.
+- Pour utiliser un serveur MySQL existant à la place : `TE_MYSQL=external ./install-macos.sh`. Les questions MySQL sont alors posées.
+
+Sous Linux, le script demande :
 - l'**URL de base** du service ;
 - l'adresse d'écoute (port ≥ 1024) ;
 - les informations **MySQL** : serveur, port, base, utilisateur, mot de passe ;
 - le fuseau horaire.
 
-Il crée ensuite la base si les droits le permettent, applique le schéma, écrit `config/config.php` et démarre le serveur.
+Les deux scripts demandent l'URL de base, l'adresse d'écoute et le fuseau horaire (pré-rempli avec celui du système). Le script crée ensuite la base si les droits le permettent, applique le schéma, écrit `config/config.php` et démarre le serveur.
 
 Au premier accès, l'application demande de créer le **compte Administrateur** initial. Configurez ensuite le connecteur dans **Connecteur Exchange**.
 
@@ -61,5 +72,6 @@ database/schema.sql                             schéma MySQL
 public/                                         racine web (index.php, router.php, assets, uploads)
 src/                                            code applicatif
 templates/                                      vues (back-office, page publique, mails)
-storage/                                        journaux, sessions, mails (mode journal)
+storage/                                        journaux, sessions, mails (mode journal), sauvegardes
+mysql/                                          (macOS) instance MySQL privée : binaires, données, journaux
 ```

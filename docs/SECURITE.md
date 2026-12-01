@@ -1,4 +1,4 @@
-# ThalesEvents – Mesures de sécurité intégrées (v1.0.0)
+# ThalesEvents – Mesures de sécurité intégrées (v1.1.0)
 
 Ce document prépare l'étude de cybersécurité prévue à chaque version. Il liste les mesures intégrées et les points à vérifier en priorité pendant l'audit.
 
@@ -36,6 +36,12 @@ Ce document prépare l'étude de cybersécurité prévue à chaque version. Il l
 - `config/config.php` (identifiants MySQL, `app_secret`) est créé avec les droits 0600.
 - Les secrets du connecteur Exchange sont chiffrés en base avec libsodium (`secretbox`), avec une clé dérivée de `app_secret`.
 - La vérification TLS est activée par défaut pour les connexions EWS, Graph et SMTP.
+
+## Instance MySQL gérée (macOS)
+- `skip-networking` et `mysqlx=OFF` : aucun port réseau, accès uniquement par le socket Unix local.
+- Les mots de passe root et applicatif sont aléatoires (160 bits). Ils sont stockés dans `mysql/root.cnf` et `config/config.php` (0600), et les répertoires `mysql/` sont en 0700.
+- Le compte applicatif n'a de droits que sur la base `thalesevents`. Le compte anonyme et la base `test` sont supprimés, et `local_infile` est désactivé.
+- L'archive MySQL téléchargée est vérifiée par somme MD5 avant extraction. Le MD5 suffit contre une archive corrompue, pas contre une falsification délibérée : l'audit pourra exiger une vérification de signature GPG.
 
 ## Points d'attention pour l'audit
 1. Le serveur `php -S` est imposé par l'exigence « sans sudo ». En production, il est recommandé de placer un reverse proxy TLS devant (nginx, Apache ou équilibreur d'entreprise) et d'écouter sur `127.0.0.1`.

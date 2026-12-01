@@ -101,7 +101,9 @@ if (!preg_match('/^[0-9a-zA-Z.\-\[\]:]+:\d{2,5}$/', $listen)) {
     fail("Adresse d'écoute invalide : $listen (format hôte:port)");
 }
 $tz = $env('TE_TIMEZONE', $existing['timezone'] ?? 'Europe/Paris');
-if (!in_array($tz, timezone_identifiers_list(), true)) {
+try {
+    new DateTimeZone($tz);
+} catch (Throwable $e) {
     fail("Fuseau horaire inconnu : $tz");
 }
 
