@@ -161,7 +161,22 @@
     var update = function () {
       var type = (form.querySelector('input[name=type]:checked') || {}).value;
       var inv = (form.querySelector('input[name=invitation_type]:checked') || {}).value;
-      form.querySelectorAll('[data-show-if=seminar]').forEach(function (el) { el.hidden = type !== 'seminar'; });
+      // Webinar : toujours en distanciel, les formats présentiels sont désactivés
+      var formats = form.querySelectorAll('input[name=format]');
+      formats.forEach(function (r) {
+        if (type === 'webinar') {
+          if (!r.disabled && r.checked) { form.dataset.lastFormat = r.value; }
+          r.checked = false;
+          r.disabled = true;
+        } else {
+          r.disabled = false;
+        }
+      });
+      if (type !== 'webinar' && !form.querySelector('input[name=format]:checked')) {
+        var keep = form.querySelector('input[name=format][value="' + (form.dataset.lastFormat || 'onsite') + '"]');
+        if (keep) { keep.checked = true; }
+      }
+      form.querySelectorAll('[data-webinar-note]').forEach(function (el) { el.hidden = type !== 'webinar'; });
       form.querySelectorAll('[data-show-if-restricted]').forEach(function (el) { el.hidden = inv !== 'restricted'; });
       var cap = form.querySelector('[data-label-seminar]');
       if (cap) { cap.textContent = cap.getAttribute(type === 'webinar' ? 'data-label-webinar' : 'data-label-seminar'); }

@@ -36,6 +36,7 @@ code { background: var(--navy-100); padding: 1px 5px; font-size: 13px; }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
 .center { text-align: center; }
+[hidden] { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .lead { font-size: 18px; color: var(--navy); font-weight: 600; }
 
@@ -318,3 +319,6 @@ input[type=file] { font: inherit; font-size: 14px; }
 }
 body { overflow-x: hidden; }
 .hint--block { margin: 0 0 16px; }
+.hint--after { margin: 8px 0 0; }
+.choice:has(input:disabled) { cursor: not-allowed; opacity: .45; background: var(--bg); box-shadow: none; border-color: var(--line); }
+.choice:has(input:disabled):hover { border-color: var(--line); }

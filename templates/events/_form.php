@@ -20,12 +20,14 @@ $deadline = $e['registration_deadline'] ? str_replace(' ', 'T', substr((string) 
         </div>
       </fieldset>
       <div>
-        <fieldset class="field" data-show-if="seminar">
-          <legend>Format du séminaire</legend>
+        <?php $isWebinar = $e['type'] === 'webinar'; $dis = $isWebinar ? ' disabled' : ''; ?>
+        <fieldset class="field" data-format-choices>
+          <legend>Format</legend>
           <div class="choices">
-            <label class="choice choice--compact"><input type="radio" name="format" value="onsite" <?= $e['format'] !== 'hybrid' ? 'checked' : '' ?>><span><strong>Présentiel</strong></span></label>
-            <label class="choice choice--compact"><input type="radio" name="format" value="hybrid" <?= $e['format'] === 'hybrid' ? 'checked' : '' ?>><span><strong>Présentiel et distanciel</strong></span></label>
+            <label class="choice choice--compact"><input type="radio" name="format" value="onsite" <?= !$isWebinar && $e['format'] !== 'hybrid' ? 'checked' : '' ?><?= $dis ?>><span><strong>Présentiel</strong></span></label>
+            <label class="choice choice--compact"><input type="radio" name="format" value="hybrid" <?= !$isWebinar && $e['format'] === 'hybrid' ? 'checked' : '' ?><?= $dis ?>><span><strong>Présentiel et distanciel</strong></span></label>
           </div>
+          <p class="hint hint--after" data-webinar-note<?= $isWebinar ? '' : ' hidden' ?>>Un Webinar est toujours en distanciel.</p>
         </fieldset>
         <label class="field<?= $cls('capacity') ?>"><span data-label-seminar="Capacité maximale (places assises) *" data-label-webinar="Capacité maximale d'auditeurs (optionnelle)">Capacité maximale</span>
           <input type="number" name="capacity" min="1" value="<?= e($e['capacity']) ?>" inputmode="numeric"><?= $err('capacity') ?></label>
