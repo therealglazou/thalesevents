@@ -1,4 +1,4 @@
-# ThalesEvents – Mesures de sécurité intégrées (v1.2.0)
+# ThalesEvents – Mesures de sécurité intégrées (v1.3.0)
 
 Ce document prépare l'étude de cybersécurité prévue à chaque version. Il liste les mesures intégrées et les points à vérifier en priorité pendant l'audit.
 
@@ -26,6 +26,9 @@ Ce document prépare l'étude de cybersécurité prévue à chaque version. Il l
 - Un jeton CSRF est exigé sur toutes les requêtes POST, y compris le formulaire public et le téléversement d'images.
 - Le formulaire public est protégé par un pot de miel et limité à 30 soumissions par heure et par IP.
 - Les envois sont limités à 2 000 destinataires par lot. Chaque destinataire reçoit son propre mail, pour qu'aucune adresse ne soit divulguée aux autres.
+
+## Sélecteur de langue
+- La route `/lang/{fr|en}?back=…` n'accepte comme retour qu'un chemin interne. Les URL absolues, `//hote` et les caractères de contrôle sont refusés, ce qui empêche toute redirection ouverte. Le cookie de langue porte les attributs `HttpOnly`, `SameSite=Lax` et `Secure` en HTTPS.
 
 ## Fichiers
 - Les images téléversées sont contrôlées par `getimagesize` : PNG, JPEG, GIF ou WebP uniquement, 5 Mo maximum. Le nom de fichier est aléatoire et le SVG est refusé. Ces images sont servies avec `CSP: sandbox` et ne peuvent pas être exécutées (routeur + `.htaccess`).

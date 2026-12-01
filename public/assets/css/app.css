@@ -51,13 +51,14 @@ code { background: var(--navy-100); padding: 1px 5px; font-size: 13px; }
 .mainnav__link { color: #cfd2f0; text-decoration: none; padding: 0 14px; display: flex; align-items: center; font-weight: 600; font-size: 14px; border-bottom: 3px solid transparent; margin-bottom: -2px; }
 .mainnav__link:hover { color: #fff; }
 .mainnav__link.is-active { color: #fff; border-bottom-color: var(--cyan); }
-.usermenu { display: flex; align-items: center; gap: 16px; margin-left: auto; }
+.usermenu { display: flex; align-items: center; gap: 16px; }
+.topbar__right { display: flex; align-items: center; gap: 20px; margin-left: auto; }
 .usermenu form { margin: 0; }
 .usermenu__name { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-size: 14px; font-weight: 600; }
 .usermenu__name small { display: block; color: var(--cyan); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
 .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--cyan); color: var(--navy-900); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; flex: none; }
 .avatar--dark { background: var(--navy); color: #fff; }
-.langswitch { margin-left: auto; display: flex; border: 1px solid rgba(255,255,255,.35); }
+.langswitch { display: flex; border: 1px solid rgba(255,255,255,.35); flex: none; }
 .langswitch__link { color: #fff; text-decoration: none; padding: 6px 14px; font-weight: 700; font-size: 13px; letter-spacing: .08em; }
 .langswitch__link.is-active { background: var(--cyan); color: var(--navy-900); }
 .langswitch__link:hover { color: #fff; background: rgba(255,255,255,.12); }
@@ -151,7 +152,7 @@ input[type=file] { font: inherit; font-size: 14px; }
 .editor__toolbar button:hover { border-color: var(--navy); }
 .editor__sep { width: 1px; background: var(--line); margin: 2px 4px; }
 .editor__area { min-height: 180px; max-height: 520px; overflow: auto; padding: 14px 16px; line-height: 1.6; }
-.editor__area:empty::before { content: "Saisissez votre texte…"; color: var(--muted); }
+.editor__area:empty::before { content: attr(data-placeholder); color: var(--muted); }
 .editor__area img, .richtext img { max-width: 100%; height: auto; }
 .richtext h2 { font-size: 22px; margin-top: .4em; }
 .richtext h3 { text-transform: none; letter-spacing: 0; font-size: 17px; }

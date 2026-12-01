@@ -1,6 +1,14 @@
 /* ThalesEvents – interactions (aucune dépendance externe, compatible CSP script-src 'self') */
 (function () {
   'use strict';
+  /* Textes affichés par le script, dans la langue de la page */
+  var EN = (document.documentElement.lang || 'fr').toLowerCase().indexOf('en') === 0;
+  var T = {
+    copied: EN ? 'Copied ✓' : 'Copié ✓',
+    linkPrompt: EN ? 'Link address (https://… or mailto:…)' : 'Adresse du lien (https://… ou mailto:…)',
+    uploadFailed: EN ? 'The image upload failed.' : "Le téléversement de l'image a échoué.",
+    oneDate: EN ? 'An event must have at least one date.' : 'Un évènement doit avoir au moins une date.'
+  };
   var csrf = function () {
     var el = document.querySelector('input[name="_csrf"]');
     return el ? el.value : '';
@@ -69,7 +77,7 @@
   document.querySelectorAll('[data-copy]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var input = btn.parentNode.querySelector('[data-copy-source]');
-      var done = function () { var t = btn.textContent; btn.textContent = 'Copié ✓'; setTimeout(function () { btn.textContent = t; }, 1500); };
+      var done = function () { var t = btn.textContent; btn.textContent = T.copied; setTimeout(function () { btn.textContent = t; }, 1500); };
       if (navigator.clipboard) { navigator.clipboard.writeText(input.value).then(done); }
       else { input.select(); document.execCommand('copy'); done(); }
     });
@@ -123,7 +131,7 @@
         var cmd = btn.getAttribute('data-cmd');
         saveSel();
         if (cmd === 'link') {
-          var u = window.prompt('Adresse du lien (https://… ou mailto:…)', 'https://');
+          var u = window.prompt(T.linkPrompt, 'https://');
           if (!u || !/^(https?:\/\/|mailto:)/i.test(u)) { return; }
           restoreSel();
           document.execCommand('createLink', false, u);
@@ -151,7 +159,7 @@
           document.execCommand('insertImage', false, j.url);
           sync();
         })
-        .catch(function () { window.alert("Le téléversement de l'image a échoué."); })
+        .catch(function () { window.alert(T.uploadFailed); })
         .finally(function () { file.value = ''; });
     });
   });
@@ -214,7 +222,7 @@
     dates.addEventListener('click', function (e) {
       var b = e.target.closest('[data-remove-date]');
       if (!b) { return; }
-      if (dates.querySelectorAll('[data-date-row]').length <= 1) { window.alert('Un évènement doit avoir au moins une date.'); return; }
+      if (dates.querySelectorAll('[data-date-row]').length <= 1) { window.alert(T.oneDate); return; }
       b.closest('[data-date-row]').remove();
     });
   });

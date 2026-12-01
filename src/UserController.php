@@ -15,21 +15,21 @@ final class UserController
         ];
         $errors = [];
         if (!valid_email($d['email'])) {
-            $errors['email'] = 'Adresse e-mail invalide.';
+            $errors['email'] = __('Adresse e-mail invalide.');
         } elseif (Db::value('SELECT id FROM users WHERE email = ? AND id <> ?', [$d['email'], $userId ?? 0])) {
-            $errors['email'] = 'Un compte existe déjà avec cette adresse.';
+            $errors['email'] = __('Un compte existe déjà avec cette adresse.');
         }
         if ($d['first_name'] === '' || mb_strlen($d['first_name']) > 100) {
-            $errors['first_name'] = 'Prénom obligatoire.';
+            $errors['first_name'] = __('Prénom obligatoire.');
         }
         if ($d['last_name'] === '' || mb_strlen($d['last_name']) > 100) {
-            $errors['last_name'] = 'Nom obligatoire.';
+            $errors['last_name'] = __('Nom obligatoire.');
         }
         if ($passwordRequired || $d['password'] !== '') {
             if ($err = Auth::passwordError($d['password'])) {
                 $errors['password'] = $err;
             } elseif ($d['password'] !== ($_POST['password_confirm'] ?? '')) {
-                $errors['password'] = 'La confirmation ne correspond pas.';
+                $errors['password'] = __('La confirmation ne correspond pas.');
             }
         }
         return [$d, $errors];
@@ -58,7 +58,7 @@ final class UserController
         }
         Db::insert('INSERT INTO users (email, first_name, last_name, password_hash, role, created_at) VALUES (?,?,?,?,?,?)',
             [$d['email'], $d['first_name'], $d['last_name'], password_hash($d['password'], PASSWORD_DEFAULT), $d['role'], now()]);
-        flash('success', 'Compte ' . ($d['role'] === 'admin' ? 'Administrateur' : 'Créateur') . ' créé pour ' . $d['email'] . '.');
+        flash('success', $d['role'] === 'admin' ? __('Compte Administrateur créé pour %s.', $d['email']) : __('Compte Créateur créé pour %s.', $d['email']));
         redirect('admin/users');
     }
 
@@ -83,7 +83,7 @@ final class UserController
         $u = self::load($id);
         [$d, $errors] = self::validate((int) $u['id'], false);
         if ((int) $u['id'] === (int) $me['id'] && $d['role'] !== 'admin') {
-            $errors['role'] = 'Vous ne pouvez pas retirer vos propres droits Administrateur.';
+            $errors['role'] = __('Vous ne pouvez pas retirer vos propres droits Administrateur.');
         }
         if ($errors) {
             render('users/form', ['u' => ['id' => $u['id']] + $d, 'errors' => $errors]);
@@ -97,7 +97,7 @@ final class UserController
                 Auth::login((int) $me['id']);
             }
         }
-        flash('success', 'Compte mis à jour.');
+        flash('success', __('Compte mis à jour.'));
         redirect('admin/users');
     }
 
@@ -106,11 +106,11 @@ final class UserController
         $me = Auth::requireAdmin();
         $u = self::load($id);
         if ((int) $u['id'] === (int) $me['id']) {
-            flash('error', 'Vous ne pouvez pas supprimer votre propre compte.');
+            flash('error', __('Vous ne pouvez pas supprimer votre propre compte.'));
             redirect('admin/users');
         }
         Db::exec('DELETE FROM users WHERE id = ?', [$u['id']]);
-        flash('success', 'Compte ' . $u['email'] . ' supprimé. Ses évènements restent accessibles aux Administrateurs et à leurs autres Créateurs.');
+        flash('success', __('Compte %s supprimé. Ses évènements restent accessibles aux Administrateurs et à leurs autres Créateurs.', $u['email']));
         redirect('admin/users');
     }
 }

@@ -65,12 +65,12 @@ final class Mailer
         $subject = trim(str_replace(["\r", "\n"], ' ', $subject));
         $error = null;
         if (!valid_email($to)) {
-            $error = 'Adresse invalide';
+            $error = __('Adresse invalide');
         } else {
             try {
                 $c = self::config();
                 if ($c['from_email'] === '' && $c['transport'] !== 'log') {
-                    throw new RuntimeException("L'adresse d'expédition n'est pas configurée.");
+                    throw new RuntimeException(__("L'adresse d'expédition n'est pas configurée."));
                 }
                 $msg = new MailMessage($c['from_email'] ?: 'noreply@localhost', $c['from_name'], $to, $subject, HtmlSanitizer::absolutize($html));
                 self::transport()->send($msg);
@@ -151,7 +151,7 @@ abstract class MailTransport
     protected function curl(string $url, array $opts): array
     {
         if (!function_exists('curl_init')) {
-            throw new RuntimeException("L'extension PHP curl est requise pour ce connecteur.");
+            throw new RuntimeException(__("L'extension PHP curl est requise pour ce connecteur."));
         }
         $ch = curl_init($url);
         curl_setopt_array($ch, $opts + [
@@ -166,7 +166,7 @@ abstract class MailTransport
         $err = curl_error($ch);
         curl_close($ch);
         if ($body === false) {
-            throw new RuntimeException('Connexion impossible : ' . $err);
+            throw new RuntimeException(__('Connexion impossible : %s', $err));
         }
         return [$code, (string) $body];
     }
@@ -178,11 +178,11 @@ final class LogTransport extends MailTransport
     {
         $dir = APP_ROOT . '/storage/mail';
         if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) {
-            throw new RuntimeException('Répertoire storage/mail non accessible en écriture.');
+            throw new RuntimeException(__('Répertoire storage/mail non accessible en écriture.'));
         }
         $file = $dir . '/' . date('Ymd-His') . '-' . bin2hex(random_bytes(4)) . '.eml';
         if (file_put_contents($file, $m->toMime()) === false) {
-            throw new RuntimeException('Écriture du message impossible.');
+            throw new RuntimeException(__('Écriture du message impossible.'));
         }
     }
 }
@@ -196,7 +196,7 @@ final class SmtpTransport extends MailTransport
     {
         $host = $this->c['smtp_host'];
         if ($host === '') {
-            throw new RuntimeException('Serveur SMTP non configuré.');
+            throw new RuntimeException(__('Serveur SMTP non configuré.'));
         }
         $enc = $this->c['smtp_encryption'];
         $ctx = stream_context_create(['ssl' => [
@@ -209,7 +209,7 @@ final class SmtpTransport extends MailTransport
         $remote = ($enc === 'ssl' ? 'ssl://' : 'tcp://') . $host . ':' . $this->c['smtp_port'];
         $sock = @stream_socket_client($remote, $errno, $errstr, 15, STREAM_CLIENT_CONNECT, $ctx);
         if (!$sock) {
-            throw new RuntimeException("Connexion SMTP impossible ($remote) : $errstr");
+            throw new RuntimeException(__('Connexion SMTP impossible (%s) : %s', $remote, $errstr));
         }
         stream_set_timeout($sock, 30);
         $this->sock = $sock;
@@ -220,13 +220,13 @@ final class SmtpTransport extends MailTransport
             $this->cmd('STARTTLS', 220);
             $ok = stream_socket_enable_crypto($sock, true, STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT | (defined('STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT') ? STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT : 0));
             if (!$ok) {
-                throw new RuntimeException('Échec de la négociation TLS (STARTTLS).');
+                throw new RuntimeException(__('Échec de la négociation TLS (STARTTLS).'));
             }
             $ehlo = $this->cmd('EHLO ' . $ehloHost, 250);
         }
         if ($this->c['smtp_username'] !== '') {
             if (stripos($ehlo, 'AUTH') === false) {
-                throw new RuntimeException("Le serveur n'annonce pas d'authentification (AUTH). Vérifiez le chiffrement.");
+                throw new RuntimeException(__("Le serveur n'annonce pas d'authentification (AUTH). Vérifiez le chiffrement."));
             }
             $this->cmd('AUTH LOGIN', 334);
             $this->cmd(base64_encode($this->c['smtp_username']), 334, true);
@@ -267,7 +267,7 @@ final class SmtpTransport extends MailTransport
     private function cmd(string $line, int|array $expect, bool $secret = false): string
     {
         fwrite($this->sock, $line . "\r\n");
-        return $this->expect($expect, $secret ? '(masqué)' : $line);
+        return $this->expect($expect, $secret ? __('(masqué)') : $line);
     }
 
     private function expect(int|array $codes, string $context = ''): string
@@ -282,7 +282,7 @@ final class SmtpTransport extends MailTransport
         }
         $code = (int) substr($resp, 0, 3);
         if (!in_array($code, $codes, true)) {
-            throw new RuntimeException('SMTP ' . ($context ? "[$context] " : '') . ($resp !== '' ? trim($resp) : 'pas de réponse du serveur'));
+            throw new RuntimeException('SMTP ' . ($context ? "[$context] " : '') . ($resp !== '' ? trim($resp) : __('pas de réponse du serveur')));
         }
         return $resp;
     }
@@ -293,7 +293,7 @@ final class EwsTransport extends MailTransport
     public function send(MailMessage $m): void
     {
         if ($this->c['ews_url'] === '') {
-            throw new RuntimeException('URL EWS non configurée.');
+            throw new RuntimeException(__('URL EWS non configurée.'));
         }
         $x = static fn(string $s): string => htmlspecialchars($s, ENT_XML1 | ENT_QUOTES, 'UTF-8');
         $from = $m->fromEmail !== '' ? '<t:From><t:Mailbox><t:Name>' . $x($m->fromName) . '</t:Name><t:EmailAddress>' . $x($m->fromEmail) . '</t:EmailAddress></t:Mailbox></t:From>' : '';
@@ -317,10 +317,10 @@ final class EwsTransport extends MailTransport
             CURLOPT_USERPWD    => $this->c['ews_username'] . ':' . $this->c['ews_password'],
         ]);
         if ($code === 401) {
-            throw new RuntimeException('EWS : authentification refusée (401).');
+            throw new RuntimeException(__('EWS : authentification refusée (401).'));
         }
         if (!preg_match('/ResponseClass="Success"/', $body)) {
-            $msg = preg_match('#<m:MessageText>(.*?)</m:MessageText>#s', $body, $mm) ? html_entity_decode($mm[1]) : "réponse HTTP $code inattendue";
+            $msg = preg_match('#<m:MessageText>(.*?)</m:MessageText>#s', $body, $mm) ? html_entity_decode($mm[1]) : __('réponse HTTP %d inattendue', $code);
             throw new RuntimeException('EWS : ' . $msg);
         }
     }
@@ -338,7 +338,7 @@ final class GraphTransport extends MailTransport
         }
         foreach (['graph_tenant_id', 'graph_client_id', 'graph_client_secret'] as $k) {
             if ($this->c[$k] === '') {
-                throw new RuntimeException('Microsoft Graph : paramètre manquant (' . $k . ').');
+                throw new RuntimeException(__('Microsoft Graph : paramètre manquant (%s).', $k));
             }
         }
         [$code, $body] = $this->curl('https://login.microsoftonline.com/' . rawurlencode($this->c['graph_tenant_id']) . '/oauth2/v2.0/token', [
@@ -352,7 +352,7 @@ final class GraphTransport extends MailTransport
         ]);
         $j = json_decode($body, true);
         if ($code !== 200 || empty($j['access_token'])) {
-            throw new RuntimeException('Microsoft Graph : obtention du jeton impossible (' . ($j['error_description'] ?? "HTTP $code") . ').');
+            throw new RuntimeException(__('Microsoft Graph : obtention du jeton impossible (%s).', $j['error_description'] ?? "HTTP $code"));
         }
         $this->token = $j['access_token'];
         $this->tokenExpires = time() + (int) ($j['expires_in'] ?? 3600);

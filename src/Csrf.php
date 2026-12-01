@@ -25,7 +25,7 @@ final class Csrf
     {
         $sent = $_POST['_csrf'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
         if (!is_string($sent) || empty($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], $sent)) {
-            abort(419, 'Le formulaire a expiré. Rechargez la page et réessayez.');
+            abort(419, __('Le formulaire a expiré. Rechargez la page et réessayez.'));
         }
     }
 }

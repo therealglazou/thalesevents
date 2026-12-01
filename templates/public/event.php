@@ -1,13 +1,12 @@
 <?php
 $t = static fn(string $k) => I18n::t($k, $lang);
 $title = EventRepo::title($e, $lang);
-$langSwitch = EventRepo::publicUrl($e);
 $location = EventRepo::field($e, 'location', $lang);
 $authority = EventRepo::field($e, 'authority', $lang);
 $description = EventRepo::field($e, 'description', $lang);
 $full = $e['capacity'] && $e['remaining'] <= 0;
 $closed = $e['deadline_passed'];
-$action = EventRepo::publicUrl($e, $lang);
+$action = EventRepo::publicUrl($e);
 ?>
 <article class="pubevent">
   <header class="pubhero">

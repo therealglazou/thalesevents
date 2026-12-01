@@ -62,7 +62,7 @@ fonctionnant sans `sudo`.
    autres invités. L'envoi est synchrone et un bilan s'affiche (réussites / échecs).
 10. **« Format CVS »** : interprété comme **CSV**.
 11. **Contenu anglais optionnel** (demande du 1er décembre 2026) : seul le titre français est obligatoire. Un champ anglais vide (titre, description, lieu, autorité invitante) est remplacé par la version française sur la page publique et dans les mails. L'interface de la page publique (libellés, boutons) reste traduite.
-12. **Langue du back‑office** : français. La page publique et les mails sont bilingues FR/EN.
+12. **Interface bilingue** (demande du 1er décembre 2026) : toute l'interface est en français et en anglais, avec un sélecteur FR | EN en haut de chaque page. Le choix est mémorisé (session + cookie). À défaut, la langue suit le navigateur, ou la langue de l'évènement pour la page publique. Les mails aux invités suivent la langue de l'évènement, quelle que soit la langue de l'Administrateur ou du Créateur qui les envoie. Les données saisies (titres, noms) ne sont pas traduites.
 13. **Lieu** : optionnel selon la spec. Pour un Webinar, il peut contenir le lien de connexion.
 
 ## 4. Modèle de données

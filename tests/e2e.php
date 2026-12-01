@@ -242,6 +242,56 @@ check('Évènement partagé accessible', $heidi->status === 200);
 $bob->get("/events/$eid");
 check('Le Créateur initial conserve ses droits', $bob->status === 200);
 
+echo "Interface bilingue\n";
+$pages = ['/events', "/events/$eid", "/events/$eid?tab=invitations", "/events/$eid?tab=communication", "/events/$eid?tab=registrations",
+          "/events/$eid?tab=noresponse", "/events/$eid?tab=sharing", '/events/new', '/profile', '/admin/users', '/admin/users/new', '/admin/mail'];
+$withSwitch = 0;
+foreach ($pages as $pg) {
+    $admin->get($pg);
+    if (str_contains($admin->body, 'class="langswitch"') && str_contains($admin->body, '/lang/en?back=')) {
+        $withSwitch++;
+    }
+}
+check('Sélecteur FR/EN présent sur les ' . count($pages) . ' pages du back-office', $withSwitch === count($pages));
+$admin->get('/lang/en?back=' . rawurlencode("/events/$eid?tab=registrations"));
+check('Bascule en anglais et retour sur la même page', str_contains($admin->body, 'Registrations and requests') && str_contains($admin->body, '<html lang="en">'));
+$enOk = true;
+$frWords = ['Évènements', 'Inscriptions et demandes', 'Enregistrer', 'Déconnexion', 'Supprimer', 'Envoyer'];
+foreach ($pages as $pg) {
+    $admin->get($pg);
+    $visible = preg_replace('/<(script|style|textarea)[^>]*>.*?<\/\1>|<[^>]+>/s', ' ', $admin->body);
+    foreach ($frWords as $w) {
+        if (str_contains($visible, $w)) {
+            $enOk = false;
+            echo "      « $w » encore présent sur $pg\n";
+        }
+    }
+}
+check('Aucun libellé français résiduel sur les pages en anglais', $enOk);
+$admin->get('/events');
+check('Choix mémorisé (session)', str_contains($admin->body, 'Remaining capacity') && str_contains($admin->body, 'Sign out'));
+$admin->get("/events/$eid/export");
+check('Export CSV en anglais', str_contains($admin->body, '"Last name","First name",Unit,"Email address",Status'));
+$admin->get('/lang/en?back=' . rawurlencode('//evil.example/x'));
+check('Pas de redirection vers un site externe', !str_contains($admin->headers['location'] ?? '', 'evil') && $admin->status === 200);
+$admin->post('/events/new', ['type' => 'seminar', 'title_fr' => '']);
+check('Messages de validation en anglais', str_contains($admin->body, 'The French title is required.'));
+$guest = new Client($base);
+$guest->get('/login');
+check('Page de connexion avec sélecteur (FR par défaut)', str_contains($guest->body, 'Se connecter') && str_contains($guest->body, 'class="langswitch"'));
+$guest->get('/lang/en?back=/login');
+check('Page de connexion en anglais', str_contains($guest->body, 'Sign in') && str_contains($guest->body, 'Email address'));
+$guest->get('/events/999999');
+$guest->get('/e/inexistant');
+check('Page d\'erreur en anglais', str_contains($guest->body, 'This event is not available'));
+$v4 = new Client($base);
+$v4->get("/e/$token");
+check('Page publique : langue de l\'évènement par défaut', str_contains($v4->body, '<html lang="fr">') && preg_match('/place(s)? restante|Complet/', $v4->body) === 1);
+$v4->get('/lang/en?back=' . rawurlencode("/e/$token"));
+check('Page publique : sélecteur → anglais', str_contains($v4->body, 'Innovation Day') && str_contains($v4->body, '<html lang="en">'));
+$admin->get('/lang/fr?back=/events');
+check('Retour en français', str_contains($admin->body, 'Capacité restante'));
+
 echo "Mise en ligne\n";
 $heidi->post("/events/$eid/unpublish", []);
 $v3->get("/e/$token");

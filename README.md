@@ -58,7 +58,14 @@ Le serveur intégré `php -S` tourne en multi‑processus (`TE_WORKERS`, 8 par d
 Un bouton permet d'envoyer un message de test et l'historique des derniers envois est affiché.
 
 ## Tests
-`php tests/e2e.php http://localhost:8080` exécute 45 vérifications de bout en bout sur une instance **vierge** en mode « Journal local ».
+`php tests/e2e.php http://localhost:8080` exécute 58 vérifications de bout en bout sur une instance **vierge** en mode « Journal local ».
+
+## Interface bilingue français / anglais
+Chaque page (back-office, connexion, premier lancement, page publique d'inscription, pages d'erreur) affiche en haut à droite un sélecteur **FR | EN**. Le choix est mémorisé en session et par un cookie d'un an.
+
+Sans choix explicite, la langue suit celle du navigateur. Pour la page publique d'un évènement, c'est la langue de l'évènement qui s'applique.
+
+Les textes sont écrits en français dans le code (`__('Texte')`) et traduits dans `lang/en.php`. `php bin/i18n-check.php` signale tout texte non traduit. Les mails envoyés aux invités restent dans la langue de l'évènement.
 
 ## Documentation
 - `docs/ANALYSE.md` : analyse de la spécification, traçabilité des exigences, décisions sur les points ambigus, modèle de données.

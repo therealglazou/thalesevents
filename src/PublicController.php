@@ -7,7 +7,9 @@ final class PublicController
     private static function load(string $token): array
     {
         $e = EventRepo::findByToken($token);
-        $lang = I18n::lang(query('lang') ?: ($e['language'] ?? 'fr'));
+        // Choix explicite du visiteur (sélecteur, ?lang=…), sinon langue de l'évènement
+        $lang = Lang::explicit() ?? I18n::lang($e['language'] ?? null);
+        Lang::use($lang);
         if (!$e || !$e['is_published']) {
             http_response_code(404);
             render('public/unavailable', ['lang' => $lang, 'token' => $token], 'layout_public');
@@ -45,7 +47,7 @@ final class PublicController
 
         // Pot de miel anti-robots : champ invisible qui doit rester vide.
         if (post('website') !== '') {
-            redirect('e/' . $token . '/merci', ['lang' => $lang]);
+            redirect('e/' . $token . '/merci');
         }
         $bucket = 'register:' . client_ip();
         if (RateLimit::tooMany($bucket, 30, 3600)) {
@@ -91,7 +93,7 @@ final class PublicController
         Mailer::send($reg['email'], $s, $h, $status === 'confirmed' ? 'confirmation' : 'acknowledgement', (int) $e['id']);
 
         $_SESSION['registered'][$token] = $status;
-        redirect('e/' . $token . '/merci', ['lang' => $lang]);
+        redirect('e/' . $token . '/merci');
     }
 
     public static function thanks(string $token): void
@@ -99,7 +101,7 @@ final class PublicController
         [$e, $lang] = self::load($token);
         $status = $_SESSION['registered'][$token] ?? null;
         if (!$status) {
-            redirect('e/' . $token, ['lang' => $lang]);
+            redirect('e/' . $token);
         }
         render('public/thanks', ['e' => $e, 'lang' => $lang, 'status' => $status, 'token' => $token], 'layout_public');
     }

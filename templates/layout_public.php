@@ -1,5 +1,5 @@
-<?php $lang = $lang ?? 'fr'; ?><!DOCTYPE html>
-<html lang="<?= e($lang) ?>">
+<!DOCTYPE html>
+<html lang="<?= e(Lang::current()) ?>">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,13 +12,7 @@
 <header class="topbar">
   <div class="topbar__inner">
     <span class="brand"><span class="brand__name">THALES</span><span class="brand__product">Events</span></span>
-    <?php if (!empty($langSwitch)): ?>
-      <nav class="langswitch" aria-label="Langue / Language">
-        <?php foreach (['fr' => 'FR', 'en' => 'EN'] as $code => $label): ?>
-          <a href="<?= e($langSwitch . '?lang=' . $code) ?>" class="langswitch__link<?= $code === $lang ? ' is-active' : '' ?>" lang="<?= $code ?>" hreflang="<?= $code ?>"><?= $label ?></a>
-        <?php endforeach; ?>
-      </nav>
-    <?php endif; ?>
+    <div class="topbar__right"><?= View::partial('partials/langswitch') ?></div>
   </div>
 </header>
 <main class="page page--public">

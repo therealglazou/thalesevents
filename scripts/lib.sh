@@ -58,7 +58,38 @@ check_php() {
   "$PHP_BIN" "$APP_DIR/bin/install.php" check || die "Prérequis PHP non satisfaits. $(php_install_hint)"
 }
 
-is_running() {
+# Adresse d'écoute configurée (hôte:port)
+listen_addr() { "$PHP_BIN" "$APP_DIR/bin/install.php" listen; }
+
+# Tous les processus du serveur web de cette installation : processus principal et processus de travail
+# (PHP_CLI_SERVER_WORKERS), y compris des processus orphelins. Sous macOS, les processus de travail ne
+# meurent pas avec le processus principal (contrairement à Linux) : on ne peut donc pas se fier au seul PID.
+server_pids() {
+  local cand="" p port cmd uid
+  uid="$(id -u)"
+  # 1. groupe de processus créé au démarrage (son identifiant est le PID enregistré)
+  if [ -f "$PID_FILE" ]; then
+    p="$(cat "$PID_FILE" 2>/dev/null)"
+    case "$p" in ''|*[!0-9]*) ;; *) cand="$cand $p $(pgrep -u "$uid" -g "$p" 2>/dev/null || true)" ;; esac
+  fi
+  # 2. ligne de commande propre à cette installation (chemin absolu du routeur)
+  cand="$cand $(pgrep -u "$uid" -f "$APP_DIR/public/router.php" 2>/dev/null || true)"
+  # 3. processus qui écoutent encore sur le port configuré (orphelins, serveurs lancés par une version antérieure)
+  if command -v lsof >/dev/null 2>&1; then
+    port="$(listen_addr)"; port="${port##*:}"
+    cand="$cand $(lsof -nP -a -u "$uid" -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null || true)"
+  fi
+  # On ne retient que des serveurs PHP de ThalesEvents (« -S … router.php ») toujours vivants
+  for p in $(printf '%s\n' $cand | grep -E '^[0-9]+$' | sort -un); do
+    [ "$p" = "$$" ] && continue
+    cmd="$(ps -o command= -p "$p" 2>/dev/null || true)"
+    case "$cmd" in *" -S "*router.php*) printf '%s\n' "$p" ;; esac
+  done
+}
+
+is_running() { [ -n "$(server_pids)" ]; }
+
+master_running() {
   [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null
 }
 
@@ -125,19 +156,23 @@ do_start() {
   [ -f "$APP_DIR/config/config.php" ] || die "ThalesEvents n'est pas installé : lancez d'abord ce script sans argument."
   check_php
   if has_hook db_managed_start; then db_managed_start; fi
-  if is_running; then ok "ThalesEvents est déjà démarré (PID $(cat "$PID_FILE"))."; return 0; fi
+  if master_running; then ok "ThalesEvents est déjà démarré (PID $(cat "$PID_FILE"))."; return 0; fi
+  if is_running; then info "Processus résiduels d'un précédent lancement détectés : arrêt…"; stop_app; fi
   local listen url
-  listen="$("$PHP_BIN" "$APP_DIR/bin/install.php" listen)"
+  listen="$(listen_addr)"
   url="$("$PHP_BIN" -r '$c=require $argv[1]; echo $c["base_url"];' "$APP_DIR/config/config.php")"
   if port_in_use "$listen"; then die "Le port de $listen est déjà utilisé. Modifiez l'adresse d'écoute en relançant l'installation."; fi
   mkdir -p "$(dirname "$LOG_FILE")"
   info "Démarrage du serveur sur ${listen}…"
   (
     cd "$APP_DIR" || exit 1
+    # Contrôle des tâches : le serveur et ses processus de travail forment un groupe de processus dédié
+    # (identifiant = PID enregistré), ce qui permet de tous les arrêter ensemble.
+    set -m
     PHP_CLI_SERVER_WORKERS="${TE_WORKERS:-8}" nohup "$PHP_BIN" \
       -d upload_max_filesize=8M -d post_max_size=12M -d memory_limit=256M \
       -d max_execution_time=0 -d expose_php=0 -d session.cookie_httponly=1 \
-      -S "$listen" -t public public/router.php >>"$LOG_FILE" 2>&1 &
+      -S "$listen" -t "$APP_DIR/public" "$APP_DIR/public/router.php" >>"$LOG_FILE" 2>&1 </dev/null &
     echo $! >"$PID_FILE"
   )
   local i=0
@@ -145,7 +180,7 @@ do_start() {
     if port_in_use "$listen"; then break; fi
     sleep 0.3; i=$((i + 1))
   done
-  if is_running && port_in_use "$listen"; then
+  if master_running && port_in_use "$listen"; then
     ok "ThalesEvents est démarré (PID $(cat "$PID_FILE"))."
     printf '\n   Accès : %s%s%s\n   Journal : %s\n   Arrêt : %s stop\n\n' "$c_green" "$url" "$c_off" "$LOG_FILE" "$0"
   else
@@ -161,24 +196,48 @@ do_stop() {
 }
 
 stop_app() {
-  if is_running; then
-    local pid; pid="$(cat "$PID_FILE")"
-    # Arrête le serveur et ses processus de travail
-    pkill -TERM -P "$pid" 2>/dev/null || true
-    kill "$pid" 2>/dev/null || true
-    sleep 0.5
-    kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null || true
-    rm -f "$PID_FILE"
-    ok "ThalesEvents est arrêté."
-  else
+  local pids i=0 listen
+  pids="$(server_pids)"
+  if [ -z "$pids" ]; then
     rm -f "$PID_FILE"
     info "ThalesEvents n'est pas démarré."
+    return 0
+  fi
+  # Arrêt du groupe de processus, puis de chaque processus restant (orphelins compris)
+  # (le groupe n'est visé que si le PID enregistré est bien un serveur ThalesEvents : fichier PID périmé)
+  if [ -f "$PID_FILE" ] && printf '%s\n' $pids | grep -qx "$(cat "$PID_FILE")"; then
+    kill -TERM -- "-$(cat "$PID_FILE")" 2>/dev/null || true
+  fi
+  kill -TERM $pids 2>/dev/null || true
+  while [ $i -lt 20 ]; do
+    pids="$(server_pids)"
+    [ -z "$pids" ] && break
+    sleep 0.25; i=$((i + 1))
+  done
+  if [ -n "$pids" ]; then
+    kill -KILL $pids 2>/dev/null || true
+    sleep 0.5
+    pids="$(server_pids)"
+  fi
+  rm -f "$PID_FILE"
+  [ -z "$pids" ] || die "Impossible d'arrêter les processus suivants : $(printf '%s ' $pids)"
+  listen="$(listen_addr)"
+  i=0
+  while port_in_use "$listen" && [ $i -lt 12 ]; do sleep 0.25; i=$((i + 1)); done
+  if port_in_use "$listen"; then
+    info "ThalesEvents est arrêté, mais le port de $listen est occupé par un autre programme (voir : lsof -nP -iTCP:${listen##*:} -sTCP:LISTEN)."
+  else
+    ok "ThalesEvents est arrêté (port ${listen##*:} libéré)."
   fi
 }
 
 do_status() {
   if has_hook db_managed_status; then db_managed_status || true; fi
-  if is_running; then ok "ThalesEvents fonctionne (PID $(cat "$PID_FILE")) sur $("$PHP_BIN" "$APP_DIR/bin/install.php" listen)."
+  local pids n
+  pids="$(server_pids)"
+  n="$(printf '%s\n' $pids | grep -c . || true)"
+  if master_running; then ok "ThalesEvents fonctionne (PID $(cat "$PID_FILE"), $n processus) sur $(listen_addr)."
+  elif [ -n "$pids" ]; then info "Processus résiduels sans processus principal : $(printf '%s ' $pids)— lancez « $0 stop »."; return 3
   else info "ThalesEvents est arrêté."; return 3; fi
 }
 

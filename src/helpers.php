@@ -1,6 +1,12 @@
 <?php
 declare(strict_types=1);
 
+/** Traduction d'un texte de l'interface (clé = texte français), avec arguments sprintf facultatifs. */
+function __(string $text, mixed ...$args): string
+{
+    return Lang::translate($text, $args);
+}
+
 /** Échappement HTML. */
 function e(mixed $v): string
 {
@@ -100,7 +106,7 @@ function uploaded_email_file(string $field): string
         return '';
     }
     if ($f['error'] !== UPLOAD_ERR_OK || $f['size'] > 2 * 1024 * 1024 || !is_uploaded_file($f['tmp_name'])) {
-        throw new RuntimeException("Le fichier d'adresses est invalide (2 Mo maximum).");
+        throw new RuntimeException(__("Le fichier d'adresses est invalide (2 Mo maximum)."));
     }
     $content = (string) file_get_contents($f['tmp_name']);
     if (str_starts_with($content, "\xEF\xBB\xBF")) {
@@ -136,13 +142,14 @@ function render(string $template, array $vars = [], ?string $layout = 'layout'):
 function abort(int $code, string $message = ''): never
 {
     http_response_code($code);
-    $titles = [403 => 'Accès refusé', 404 => 'Page introuvable', 419 => 'Session expirée', 429 => 'Trop de tentatives', 500 => 'Erreur interne'];
-    echo View::render('error', ['code' => $code, 'title' => $titles[$code] ?? 'Erreur', 'message' => $message], Auth::user() ? 'layout' : 'layout_public');
+    $titles = [403 => __('Accès refusé'), 404 => __('Page introuvable'), 419 => __('Session expirée'), 429 => __('Trop de tentatives'), 500 => __('Erreur interne')];
+    echo View::render('error', ['code' => $code, 'title' => $titles[$code] ?? __('Erreur'), 'message' => $message], Auth::user() ? 'layout' : 'layout_public');
     exit;
 }
 
-function fmt_datetime(?string $dt, string $lang = 'fr'): string
+function fmt_datetime(?string $dt, ?string $lang = null): string
 {
+    $lang ??= Lang::current();
     if (!$dt) {
         return '—';
     }
@@ -150,8 +157,9 @@ function fmt_datetime(?string $dt, string $lang = 'fr'): string
     return $lang === 'en' ? date('M j, Y g:i A', $ts) : date('d/m/Y H:i', $ts);
 }
 
-function fmt_date_long(string $date, string $lang = 'fr'): string
+function fmt_date_long(string $date, ?string $lang = null): string
 {
+    $lang ??= Lang::current();
     $ts = strtotime($date);
     if ($lang === 'en') {
         return date('l, F j, Y', $ts);
@@ -161,8 +169,9 @@ function fmt_date_long(string $date, string $lang = 'fr'): string
     return $days[(int) date('w', $ts)] . ' ' . (int) date('j', $ts) . ' ' . $months[(int) date('n', $ts)] . ' ' . date('Y', $ts);
 }
 
-function fmt_time(string $time, string $lang = 'fr'): string
+function fmt_time(string $time, ?string $lang = null): string
 {
+    $lang ??= Lang::current();
     $ts = strtotime('1970-01-01 ' . $time);
     return $lang === 'en' ? date('g:i A', $ts) : date('H\hi', $ts);
 }

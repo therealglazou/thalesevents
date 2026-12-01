@@ -30,7 +30,7 @@ final class Auth
             if (time() - (int) ($_SESSION['last_seen'] ?? 0) > self::IDLE_TIMEOUT) {
                 self::logout();
                 session_start();
-                flash('info', 'Votre session a expiré, veuillez vous reconnecter.');
+                flash('info', __('Votre session a expiré, veuillez vous reconnecter.'));
             } else {
                 $_SESSION['last_seen'] = time();
             }
@@ -78,7 +78,7 @@ final class Auth
     {
         $u = self::requireLogin();
         if ($u['role'] !== 'admin') {
-            abort(403, 'Cette page est réservée aux Administrateurs.');
+            abort(403, __('Cette page est réservée aux Administrateurs.'));
         }
         return $u;
     }
@@ -130,13 +130,13 @@ final class Auth
     public static function passwordError(string $password): ?string
     {
         if (mb_strlen($password) < 12) {
-            return 'Le mot de passe doit contenir au moins 12 caractères.';
+            return __('Le mot de passe doit contenir au moins 12 caractères.');
         }
         if (!preg_match('/[a-zA-Z]/', $password) || !preg_match('/\d/', $password)) {
-            return 'Le mot de passe doit contenir au moins une lettre et un chiffre.';
+            return __('Le mot de passe doit contenir au moins une lettre et un chiffre.');
         }
         if (strlen($password) > 1024) {
-            return 'Mot de passe trop long.';
+            return __('Mot de passe trop long.');
         }
         return null;
     }

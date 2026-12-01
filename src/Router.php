@@ -36,7 +36,7 @@ final class Router
         }
         if ($allowed) {
             http_response_code(405);
-            echo 'Méthode non autorisée';
+            echo __('Méthode non autorisée');
             return;
         }
         abort(404);

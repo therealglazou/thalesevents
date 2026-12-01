@@ -1,7 +1,6 @@
 <?php
 $t = static fn(string $k) => I18n::t($k, $lang);
 $title = EventRepo::title($e, $lang);
-$langSwitch = EventRepo::publicUrl($e) . '/merci';
 $confirmed = $status === 'confirmed';
 ?>
 <section class="card card--narrow center thanks">

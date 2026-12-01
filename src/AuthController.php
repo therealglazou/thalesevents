@@ -29,7 +29,7 @@ final class AuthController
         $id = Db::insert('INSERT INTO users (email, first_name, last_name, password_hash, role, created_at) VALUES (?,?,?,?,?,?)',
             [$data['email'], $data['first_name'], $data['last_name'], password_hash($data['password'], PASSWORD_DEFAULT), 'admin', now()]);
         Auth::login($id);
-        flash('success', 'Bienvenue ! Votre compte Administrateur a été créé. Pensez à configurer le connecteur Exchange.');
+        flash('success', __('Bienvenue ! Votre compte Administrateur a été créé. Pensez à configurer le connecteur Exchange.'));
         redirect('admin/mail');
     }
 
@@ -49,7 +49,7 @@ final class AuthController
         $bucketUser = 'login-user:' . $email;
         if (RateLimit::tooMany($bucketIp, 20, 900) || RateLimit::tooMany($bucketUser, 5, 900)) {
             http_response_code(429);
-            flash('error', 'Trop de tentatives de connexion. Réessayez dans 15 minutes.');
+            flash('error', __('Trop de tentatives de connexion. Réessayez dans 15 minutes.'));
             render('auth/login', ['email' => $email], 'layout_public');
             return;
         }
@@ -59,7 +59,7 @@ final class AuthController
         }
         RateLimit::hit($bucketIp);
         RateLimit::hit($bucketUser);
-        flash('error', 'Adresse e-mail ou mot de passe incorrect.');
+        flash('error', __('Adresse e-mail ou mot de passe incorrect.'));
         render('auth/login', ['email' => $email], 'layout_public');
     }
 
@@ -82,15 +82,15 @@ final class AuthController
         $first = post('first_name');
         $last = post('last_name');
         if ($first === '' || $last === '' || mb_strlen($first) > 100 || mb_strlen($last) > 100) {
-            $errors[] = 'Nom et prénom sont obligatoires (100 caractères maximum).';
+            $errors[] = __('Nom et prénom sont obligatoires (100 caractères maximum).');
         }
         $new = (string) ($_POST['new_password'] ?? '');
         if ($new !== '') {
             $hash = (string) Db::value('SELECT password_hash FROM users WHERE id = ?', [$u['id']]);
             if (!password_verify((string) ($_POST['current_password'] ?? ''), $hash)) {
-                $errors[] = 'Le mot de passe actuel est incorrect.';
+                $errors[] = __('Le mot de passe actuel est incorrect.');
             } elseif ($new !== ($_POST['new_password_confirm'] ?? '')) {
-                $errors[] = 'La confirmation du nouveau mot de passe ne correspond pas.';
+                $errors[] = __('La confirmation du nouveau mot de passe ne correspond pas.');
             } elseif ($err = Auth::passwordError($new)) {
                 $errors[] = $err;
             }
@@ -104,7 +104,7 @@ final class AuthController
             Db::exec('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($new, PASSWORD_DEFAULT), $u['id']]);
             Auth::login((int) $u['id']);
         }
-        flash('success', 'Profil mis à jour.');
+        flash('success', __('Profil mis à jour.'));
         redirect('profile');
     }
 }

@@ -19,10 +19,11 @@ set_exception_handler(static function (Throwable $e): void {
     if (!headers_sent()) {
         http_response_code(500);
     }
-    echo View::render('error', ['code' => 500, 'title' => 'Erreur interne', 'message' => Config::get('debug') ? $e->getMessage() : "Une erreur inattendue s'est produite."], 'layout_public');
+    echo View::render('error', ['code' => 500, 'title' => __('Erreur interne'), 'message' => Config::get('debug') ? $e->getMessage() : __("Une erreur inattendue s'est produite.")], 'layout_public');
 });
 
 Auth::startSession();
+Lang::init();
 
 // Premier lancement : création du compte Administrateur initial.
 $path = (string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
@@ -33,13 +34,18 @@ if ($base !== '' && str_starts_with($path, $base)) {
 $path = '/' . trim($path, '/');
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
-if ($path !== '/setup' && !str_starts_with($path, '/e/') && (int) Db::value('SELECT COUNT(*) FROM users') === 0) {
+if ($path !== '/setup' && !str_starts_with($path, '/e/') && !str_starts_with($path, '/lang/') && (int) Db::value('SELECT COUNT(*) FROM users') === 0) {
     redirect('setup');
 }
 
 $r = new Router();
 
 $r->get('/', static fn() => redirect(Auth::user() ? 'events' : 'login'));
+// Sélecteur de langue, disponible sur toutes les pages
+$r->get('/lang/{code}', static function (string $code): void {
+    Lang::remember($code);
+    redirect(Lang::safeBack(query('back', '/')));
+});
 $r->get('/setup', [AuthController::class, 'setupForm']);
 $r->post('/setup', [AuthController::class, 'setup']);
 $r->get('/login', [AuthController::class, 'loginForm']);

@@ -27,18 +27,18 @@ final class SettingsController
         $errors = [];
         $transport = post('transport');
         if (!in_array($transport, ['log', 'smtp', 'ews', 'graph'], true)) {
-            $errors[] = 'Type de connecteur invalide.';
+            $errors[] = __('Type de connecteur invalide.');
         }
         $from = normalize_email(post('from_email'));
         if ($from !== '' && !valid_email($from)) {
-            $errors[] = "Adresse d'expédition invalide.";
+            $errors[] = __("Adresse d'expédition invalide.");
         }
         if ($transport !== 'log' && $from === '') {
-            $errors[] = "L'adresse d'expédition est obligatoire.";
+            $errors[] = __("L'adresse d'expédition est obligatoire.");
         }
         $ews = post('ews_url');
         if ($transport === 'ews' && !preg_match('#^https?://#i', $ews)) {
-            $errors[] = "L'URL EWS doit commencer par https:// (ex. https://mail.exemple.com/EWS/Exchange.asmx).";
+            $errors[] = __("L'URL EWS doit commencer par https:// (ex. https://mail.exemple.com/EWS/Exchange.asmx).");
         }
         if ($errors) {
             foreach ($errors as $err) {
@@ -64,7 +64,7 @@ final class SettingsController
             }
             Settings::set('mail.' . $f, str_replace(["\r", "\n"], '', $v));
         }
-        flash('success', 'Configuration du connecteur enregistrée.');
+        flash('success', __('Configuration du connecteur enregistrée.'));
         redirect('admin/mail');
     }
 
@@ -72,9 +72,10 @@ final class SettingsController
     {
         $u = Auth::requireAdmin();
         $to = normalize_email(post('test_to')) ?: $u['email'];
-        $html = '<p>Ceci est un message de test envoyé par <strong>ThalesEvents</strong> le ' . e(fmt_datetime(now())) . '.</p><p>Le connecteur « ' . e(Mailer::config()['transport']) . ' » fonctionne.</p>';
-        $err = Mailer::send($to, 'ThalesEvents – message de test', $html, 'test');
-        $err ? flash('error', "Échec de l'envoi : " . $err) : flash('success', "Message de test envoyé à $to.");
+        $html = '<p>' . e(__('Ceci est un message de test envoyé par ThalesEvents le %s.', fmt_datetime(now()))) . '</p><p>'
+            . e(__('Le connecteur « %s » fonctionne.', Mailer::config()['transport'])) . '</p>';
+        $err = Mailer::send($to, __('ThalesEvents – message de test'), $html, 'test');
+        $err ? flash('error', __("Échec de l'envoi : %s", $err)) : flash('success', __('Message de test envoyé à %s.', $to));
         redirect('admin/mail');
     }
 }
