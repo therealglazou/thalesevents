@@ -16,7 +16,7 @@ $active = static fn(string $p) => str_contains($current, $p) ? ' is-active' : ''
 <header class="topbar">
   <div class="topbar__inner">
     <a class="brand" href="<?= e(url('events')) ?>" aria-label="<?= e(__('ThalesEvents – accueil')) ?>">
-      <span class="brand__name">THALES</span><span class="brand__product">Events</span>
+      <img class="brand__logo" src="<?= e(asset('img/thales-logo-white.svg')) ?>" alt="Thales" width="169" height="20"><span class="brand__product">Events</span>
     </a>
     <?php if ($me): ?>
     <nav class="mainnav" aria-label="<?= e(__('Navigation principale')) ?>">

@@ -11,7 +11,7 @@
 <body class="public">
 <header class="topbar">
   <div class="topbar__inner">
-    <span class="brand"><span class="brand__name">THALES</span><span class="brand__product">Events</span></span>
+    <span class="brand"><img class="brand__logo" src="<?= e(asset('img/thales-logo-white.svg')) ?>" alt="Thales" width="169" height="20"><span class="brand__product">Events</span></span>
     <div class="topbar__right"><?= View::partial('partials/langswitch') ?></div>
   </div>
 </header>
