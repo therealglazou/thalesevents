@@ -208,6 +208,19 @@ check('Invités sans réponse (frank, grace, dave supprimé)', str_contains($bob
 $bob->post("/events/$eid/mail", ['subject' => 'Infos pratiques', 'body' => '<p>Badge obligatoire</p>', 'groups' => ['pending', 'noresponse'], 'emails' => '']);
 check('Mail libre envoyé (groupes)', str_contains($bob->body, 'message(s) envoyé(s)'), $bob->body);
 
+echo "Contenu anglais optionnel\n";
+$bob->get('/events/new');
+$bob->post('/events/new', array_merge($form, ['title_fr' => 'Atelier Cybersécurité', 'title_en' => '', 'description_en' => '', 'location_en' => '', 'authority_en' => '', 'invitation_type' => 'open', 'allowed_emails' => '']));
+check('Évènement créé sans aucun contenu anglais', str_contains($bob->body, 'Évènement créé'), $bob->body);
+$bob->post('/events/new', array_merge($form, ['title_fr' => '', 'title_en' => 'Only English']));
+check('Titre français toujours obligatoire', str_contains($bob->body, 'Le titre en français est obligatoire'));
+$bob->get('/events');
+preg_match('#href="[^"]*/events/(\d+)">Atelier Cybersécurité#', $bob->body, $m);
+$bob->post('/events/' . ($m[1] ?? 0) . '/publish', []);
+preg_match('#/e/([A-Za-z0-9]{24})#', $bob->body, $m);
+$visitor->get('/e/' . ($m[1] ?? '') . '?lang=en');
+check('Page anglaise : repli sur le contenu français', str_contains($visitor->body, 'Atelier Cybersécurité') && str_contains($visitor->body, 'Register'));
+
 echo "Listes et partage\n";
 $bob->get('/events');
 check('Liste Créateur : colonnes', str_contains($bob->body, 'Demandes non confirmées') && str_contains($bob->body, 'Capacité restante') && str_contains($bob->body, 'Journée Innovation'));

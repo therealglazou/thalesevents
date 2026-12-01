@@ -58,7 +58,7 @@ Le serveur intégré `php -S` tourne en multi‑processus (`TE_WORKERS`, 8 par d
 Un bouton permet d'envoyer un message de test et l'historique des derniers envois est affiché.
 
 ## Tests
-`php tests/e2e.php http://localhost:8080` exécute 42 vérifications de bout en bout sur une instance **vierge** en mode « Journal local ».
+`php tests/e2e.php http://localhost:8080` exécute 45 vérifications de bout en bout sur une instance **vierge** en mode « Journal local ».
 
 ## Documentation
 - `docs/ANALYSE.md` : analyse de la spécification, traçabilité des exigences, décisions sur les points ambigus, modèle de données.

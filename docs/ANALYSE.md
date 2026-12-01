@@ -25,7 +25,7 @@ fonctionnant sans `sudo`.
 | C6 | Admin : liste de tous les évènements + droits Créateur partout | Contrôle d'accès `Auth::canManageEvent()` |
 | E1 | Type Séminaire (présentiel ou hybride) / Webinar (distanciel) | `type` + `format` |
 | E2 | Séminaire : capacité obligatoire ; Webinar : capacité optionnelle | Validation serveur |
-| E3 | Champs bilingues FR/EN : titre, description riche (images, liens), dates multiples avec horaires, lieu, type d'invitation, langue, date limite, créateurs, autorité invitante, mode de validation | Formulaire unique, onglets FR/EN, éditeur riche intégré, upload d'images |
+| E3 | Champs bilingues FR/EN : titre, description riche (images, liens), dates multiples avec horaires, lieu, type d'invitation, langue, date limite, créateurs, autorité invitante, mode de validation | Formulaire unique, onglets FR/EN, éditeur riche intégré, upload d'images. **Seul le titre français est obligatoire** : le contenu anglais est optionnel, et tout champ anglais vide est remplacé par sa version française |
 | E4 | Capacité restante en haut de page si capacité > 0 | Bandeau de statistiques |
 | E5 | Envoi d'invitations attirantes à des adresses saisies ou importées d'un fichier texte (1 adresse/ligne) avec lien d'inscription | Onglet « Invitations » |
 | E6 | Envoi d'un mail libre en texte riche (adresses ou fichier) | Onglet « Communication » |
@@ -61,8 +61,9 @@ fonctionnant sans `sudo`.
 9. **Envois en masse** : un mail par destinataire, pour ne pas exposer les adresses des
    autres invités. L'envoi est synchrone et un bilan s'affiche (réussites / échecs).
 10. **« Format CVS »** : interprété comme **CSV**.
-11. **Langue du back‑office** : français. La page publique et les mails sont bilingues FR/EN.
-12. **Lieu** : optionnel selon la spec. Pour un Webinar, il peut contenir le lien de connexion.
+11. **Contenu anglais optionnel** (demande du 1er décembre 2026) : seul le titre français est obligatoire. Un champ anglais vide (titre, description, lieu, autorité invitante) est remplacé par la version française sur la page publique et dans les mails. L'interface de la page publique (libellés, boutons) reste traduite.
+12. **Langue du back‑office** : français. La page publique et les mails sont bilingues FR/EN.
+13. **Lieu** : optionnel selon la spec. Pour un Webinar, il peut contenir le lien de connexion.
 
 ## 4. Modèle de données
 

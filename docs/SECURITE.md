@@ -1,4 +1,4 @@
-# ThalesEvents – Mesures de sécurité intégrées (v1.1.0)
+# ThalesEvents – Mesures de sécurité intégrées (v1.2.0)
 
 Ce document prépare l'étude de cybersécurité prévue à chaque version. Il liste les mesures intégrées et les points à vérifier en priorité pendant l'audit.
 

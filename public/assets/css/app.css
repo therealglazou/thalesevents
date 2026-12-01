@@ -317,3 +317,4 @@ input[type=file] { font: inherit; font-size: 14px; }
   .login__card { padding: 28px; }
 }
 body { overflow-x: hidden; }
+.hint--block { margin: 0 0 16px; }

@@ -46,8 +46,9 @@ final class EventController
             $d["description_$l"] = HtmlSanitizer::clean($_POST["description_$l"] ?? '');
             $d["location_$l"] = post("location_$l");
             $d["authority_$l"] = post("authority_$l");
-            if ($d["title_$l"] === '') {
-                $errors["title_$l"] = 'Le titre ' . ($l === 'fr' ? 'en français' : 'en anglais') . ' est obligatoire.';
+            // Seul le titre français est obligatoire ; à défaut de contenu anglais, la version française est affichée.
+            if ($l === 'fr' && $d['title_fr'] === '') {
+                $errors['title_fr'] = 'Le titre en français est obligatoire.';
             }
             foreach (['title', 'location', 'authority'] as $f) {
                 if (mb_strlen($d["{$f}_$l"]) > 255) {

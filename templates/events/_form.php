@@ -34,7 +34,7 @@ $deadline = $e['registration_deadline'] ? str_replace(' ', 'T', substr((string) 
   </section>
 
   <section class="formsection">
-    <h2 class="formsection__title"><span>2</span> Contenu (français et anglais)</h2>
+    <h2 class="formsection__title"><span>2</span> Contenu (français, et anglais optionnel)</h2>
     <div class="langtabs" data-langtabs>
       <div class="langtabs__bar" role="tablist">
         <button type="button" class="langtabs__tab is-active" data-lang-tab="fr" role="tab">Français</button>
@@ -42,8 +42,9 @@ $deadline = $e['registration_deadline'] ? str_replace(' ', 'T', substr((string) 
       </div>
       <?php foreach (['fr' => 'Français', 'en' => 'English'] as $l => $lname): ?>
       <div class="langtabs__panel<?= $l === 'fr' ? ' is-active' : '' ?>" data-lang-panel="<?= $l ?>">
-        <label class="field<?= $cls("title_$l") ?>"><span>Titre (<?= $lname ?>) *</span>
-          <input name="title_<?= $l ?>" value="<?= e($e["title_$l"]) ?>" maxlength="255" required><?= $err("title_$l") ?></label>
+        <?php if ($l === 'en'): ?><p class="hint hint--block">La version anglaise est optionnelle : tout champ laissé vide est remplacé par sa version française sur la page d'inscription et dans les mails.</p><?php endif; ?>
+        <label class="field<?= $cls("title_$l") ?>"><span>Titre (<?= $lname ?><?= $l === 'fr' ? ') *' : ', optionnel)' ?></span>
+          <input name="title_<?= $l ?>" value="<?= e($e["title_$l"]) ?>" maxlength="255" <?= $l === 'fr' ? 'required' : '' ?>><?= $err("title_$l") ?></label>
         <div class="field<?= $cls("description_$l") ?>"><span class="field__label">Description (<?= $lname ?>, optionnelle)</span>
           <?= View::partial('partials/editor', ['name' => "description_$l", 'value' => $e["description_$l"]]) ?><?= $err("description_$l") ?></div>
         <div class="grid2">
