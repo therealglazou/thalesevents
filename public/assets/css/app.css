@@ -349,3 +349,6 @@ body { overflow-x: hidden; }
   .table--events th:nth-child(6) { width: 14%; }
   .table--events th { white-space: normal; }
 }
+.segmented__count { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 10px; font-size: 11.5px; background: var(--navy-100); color: var(--navy); text-align: center; }
+.segmented__item.is-active .segmented__count { background: rgba(255,255,255,.2); color: #fff; }
+.segmented__item { display: inline-flex; align-items: center; }

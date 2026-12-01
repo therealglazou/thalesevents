@@ -415,11 +415,12 @@ return [
     'Message envoyé via ThalesEvents.' => 'Message sent via ThalesEvents.',
 
     // --- Évènements actifs / passés
-    'Évènements actifs' => 'Active events',
-    'Au moins une date est en cours ou à venir — du plus proche au plus lointain.' => 'At least one date is ongoing or upcoming — soonest first.',
+    'Évènements dont au moins une date est en cours ou à venir — du plus proche au plus lointain.' => 'Events with at least one ongoing or upcoming date — soonest first.',
     'Aucun évènement actif.' => 'No active events.',
-    'Évènements passés' => 'Past events',
-    'Toutes les dates sont terminées — du plus récent au plus ancien.' => 'All dates are over — most recent first.',
+    'Évènements dont toutes les dates sont terminées — du plus récent au plus ancien.' => 'Events whose dates are all over — most recent first.',
     'Aucun évènement passé.' => 'No past events.',
     'Terminé' => 'Ended',
+    'Période' => 'Period',
+    'Actifs' => 'Active',
+    'Passés' => 'Past',
 ];

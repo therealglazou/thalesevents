@@ -11,10 +11,13 @@ final class EventController
     {
         $u = Auth::requireLogin();
         $all = Auth::isAdmin() && query('scope', 'all') === 'all';
+        $period = query('period') === 'past' ? 'past' : 'active'; // évènements actifs par défaut
         [$active, $past] = EventRepo::splitByTime(EventRepo::listFor($u, $all));
         render('events/index', [
-            'active'          => $active,
-            'past'            => $past,
+            'events'          => $period === 'past' ? $past : $active,
+            'period'          => $period,
+            'activeCount'     => count($active),
+            'pastCount'       => count($past),
             'scopeAll'        => $all,
             'accountRequests' => Auth::isAdmin() ? AccountRequestController::pending() : null,
         ]);

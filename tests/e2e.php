@@ -229,16 +229,17 @@ $bob->post('/events/new', array_merge($form, ['title_fr' => 'Colloque Archivé',
 $bob->post('/events/new', array_merge($form, ['title_fr' => 'Forum En Cours', 'title_en' => '', 'invitation_type' => 'open', 'allowed_emails' => '',
     'date_day' => [date('Y-m-d', strtotime('-3 days')), date('Y-m-d', strtotime('+3 days'))], 'date_start' => ['09:00', '09:00'], 'date_end' => ['12:00', '12:00']]));
 $bob->get('/events');
-$posPast = strpos($bob->body, 'id="past-events"');
-$posOld = strpos($bob->body, 'Colloque Archivé');
-$posMixed = strpos($bob->body, 'Forum En Cours');
-$posFuture = strpos($bob->body, 'Journée Innovation');
-check('Deux sections : actifs puis passés', strpos($bob->body, 'id="active-events"') !== false && $posPast > strpos($bob->body, 'id="active-events"'));
-check('Évènement dont toutes les dates sont passées : section « passés »', $posOld > $posPast);
-check('Évènement avec une date passée et une future : section « actifs »', $posMixed !== false && $posMixed < $posPast);
-check('Évènement futur : section « actifs »', $posFuture < $posPast);
+check('Par défaut : évènements actifs seulement', str_contains($bob->body, 'id="active-events"') && !str_contains($bob->body, 'id="past-events"'));
+check('Évènement futur et évènement en cours affichés parmi les actifs', str_contains($bob->body, 'Journée Innovation') && str_contains($bob->body, 'Forum En Cours'));
+check('Évènement terminé absent de la liste des actifs', !str_contains($bob->body, 'Colloque Archivé'));
+check('Sélecteur Actifs / Passés avec compteurs', (bool) preg_match('#is-active"[^>]*>Actifs <span class="segmented__count">3</span>#', $bob->body) && str_contains($bob->body, 'Passés <span class="segmented__count">1</span>'));
+$bob->get('/events?period=past');
+check('Choix « Passés » : évènements terminés seulement', str_contains($bob->body, 'Colloque Archivé') && !str_contains($bob->body, 'Journée Innovation') && !str_contains($bob->body, 'Forum En Cours'));
+$admin->get('/events?scope=all&period=past');
+check('Administrateur : choix combinés « Tous » + « Passés »', str_contains($admin->body, 'Colloque Archivé') && !str_contains($admin->body, 'Journée Innovation')
+    && str_contains($admin->body, 'scope=mine&amp;period=past') && str_contains($admin->body, 'href="http://localhost:8080/events?scope=all"'));
 $admin->get('/events');
-check('Séparation identique pour l\'Administrateur', strpos($admin->body, 'Colloque Archivé') > strpos($admin->body, 'id="past-events"') && strpos($admin->body, 'Journée Innovation') < strpos($admin->body, 'id="past-events"'));
+check('Administrateur : actifs par défaut', str_contains($admin->body, 'Journée Innovation') && !str_contains($admin->body, 'Colloque Archivé'));
 
 echo "Listes et partage\n";
 $bob->get('/events');

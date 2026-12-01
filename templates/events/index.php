@@ -38,46 +38,46 @@ $L = Lang::current();
 </section>
 <?php endif; ?>
 
+<?php
+// Les deux sélecteurs se combinent : chaque lien conserve la valeur de l'autre
+$scopeParam = Auth::isAdmin() ? ['scope' => $scopeAll ? 'all' : 'mine'] : [];
+$periodParam = $period === 'past' ? ['period' => 'past'] : [];
+?>
 <div class="pagehead">
   <div>
     <p class="eyebrow"><?= e($scopeAll ? __('Tous les Créateurs') : __('Mes évènements')) ?></p>
     <h1><?= e(__('Évènements')) ?></h1>
   </div>
   <div class="pagehead__actions">
+    <div class="segmented" role="group" aria-label="<?= e(__('Période')) ?>">
+      <a class="segmented__item<?= $period === 'active' ? ' is-active' : '' ?>" href="<?= e(url('events', $scopeParam)) ?>"<?= $period === 'active' ? ' aria-current="page"' : '' ?>><?= e(__('Actifs')) ?> <span class="segmented__count"><?= $activeCount ?></span></a>
+      <a class="segmented__item<?= $period === 'past' ? ' is-active' : '' ?>" href="<?= e(url('events', $scopeParam + ['period' => 'past'])) ?>"<?= $period === 'past' ? ' aria-current="page"' : '' ?>><?= e(__('Passés')) ?> <span class="segmented__count"><?= $pastCount ?></span></a>
+    </div>
     <?php if (Auth::isAdmin()): ?>
       <div class="segmented" role="group" aria-label="<?= e(__('Périmètre')) ?>">
-        <a class="segmented__item<?= $scopeAll ? ' is-active' : '' ?>" href="<?= e(url('events', ['scope' => 'all'])) ?>"><?= e(__('Tous')) ?></a>
-        <a class="segmented__item<?= !$scopeAll ? ' is-active' : '' ?>" href="<?= e(url('events', ['scope' => 'mine'])) ?>"><?= e(__('Les miens')) ?></a>
+        <a class="segmented__item<?= $scopeAll ? ' is-active' : '' ?>" href="<?= e(url('events', ['scope' => 'all'] + $periodParam)) ?>"><?= e(__('Tous')) ?></a>
+        <a class="segmented__item<?= !$scopeAll ? ' is-active' : '' ?>" href="<?= e(url('events', ['scope' => 'mine'] + $periodParam)) ?>"><?= e(__('Les miens')) ?></a>
       </div>
     <?php endif; ?>
     <a class="btn btn--primary" href="<?= e(url('events/new')) ?>">+ <?= e(__('Nouvel évènement')) ?></a>
   </div>
 </div>
 
-<?php if (!$active && !$past): ?>
+<?php if (!$activeCount && !$pastCount): ?>
   <section class="card empty">
     <h2><?= e(__('Aucun évènement pour le moment')) ?></h2>
     <p class="muted"><?= e(__('Créez votre premier séminaire ou webinar : il apparaîtra ici avec ses inscriptions et sa capacité restante.')) ?></p>
     <a class="btn btn--primary" href="<?= e(url('events/new')) ?>"><?= e(__('Créer un évènement')) ?></a>
   </section>
 <?php else: ?>
-<section class="eventgroup" id="active-events" aria-labelledby="active-title">
-  <h2 class="eventgroup__title" id="active-title"><?= e(__('Évènements actifs')) ?> <span class="count"><?= count($active) ?></span></h2>
-  <p class="eventgroup__hint muted small"><?= e(__('Au moins une date est en cours ou à venir — du plus proche au plus lointain.')) ?></p>
-  <?php if ($active): ?>
-    <?= View::partial('events/_table', ['events' => $active, 'past' => false]) ?>
+<section class="eventgroup" id="<?= $period === 'past' ? 'past-events' : 'active-events' ?>">
+  <p class="eventgroup__hint muted small"><?= e($period === 'past'
+      ? __('Évènements dont toutes les dates sont terminées — du plus récent au plus ancien.')
+      : __('Évènements dont au moins une date est en cours ou à venir — du plus proche au plus lointain.')) ?></p>
+  <?php if ($events): ?>
+    <?= View::partial('events/_table', ['events' => $events, 'past' => $period === 'past']) ?>
   <?php else: ?>
-    <div class="card"><p class="muted eventgroup__empty"><?= e(__('Aucun évènement actif.')) ?></p></div>
-  <?php endif; ?>
-</section>
-
-<section class="eventgroup eventgroup--past" id="past-events" aria-labelledby="past-title">
-  <h2 class="eventgroup__title" id="past-title"><?= e(__('Évènements passés')) ?> <span class="count"><?= count($past) ?></span></h2>
-  <p class="eventgroup__hint muted small"><?= e(__('Toutes les dates sont terminées — du plus récent au plus ancien.')) ?></p>
-  <?php if ($past): ?>
-    <?= View::partial('events/_table', ['events' => $past, 'past' => true]) ?>
-  <?php else: ?>
-    <div class="card"><p class="muted eventgroup__empty"><?= e(__('Aucun évènement passé.')) ?></p></div>
+    <div class="card"><p class="muted eventgroup__empty"><?= e($period === 'past' ? __('Aucun évènement passé.') : __('Aucun évènement actif.')) ?></p></div>
   <?php endif; ?>
 </section>
 <?php endif; ?>

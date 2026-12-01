@@ -24,7 +24,7 @@ fonctionnant sans `sudo`.
 | C4 | Créateur : CRUD de ses évènements, partage à un autre Créateur sans perdre ses droits | Table `event_creators` (N‑N) |
 | C5 | Liste des évènements du Créateur : titre, 1re date, inscrits, demandes non confirmées, capacité restante, date de création, tri par colonne | `/events` (tri client sur chaque colonne) |
 | C6 | Admin : liste de tous les évènements + droits Créateur partout | Contrôle d'accès `Auth::canManageEvent()` |
-| C7 | (1er décembre 2026) Listes séparées en évènements **actifs** (au moins une date présente ou future) et **passés** (toutes les dates passées), pour les Administrateurs comme pour les Créateurs | `EventRepo::splitByTime()`, deux tableaux triables aux colonnes alignées |
+| C7 | (1er décembre 2026) Listes séparées en évènements **actifs** (au moins une date présente ou future) et **passés** (toutes les dates passées), pour les Administrateurs comme pour les Créateurs | `EventRepo::splitByTime()`. Un sélecteur « Actifs / Passés » (avec compteurs) affiche une seule liste à la fois, les actifs par défaut. Il se combine avec « Tous / Les miens » des Administrateurs |
 | E1 | Type Séminaire (présentiel ou hybride) / Webinar (distanciel) | `type` + `format` |
 | E2 | Séminaire : capacité obligatoire ; Webinar : capacité optionnelle | Validation serveur |
 | E3 | Champs bilingues FR/EN : titre, description riche (images, liens), dates multiples avec horaires, lieu, type d'invitation, langue, date limite, créateurs, autorité invitante, mode de validation | Formulaire unique, onglets FR/EN, éditeur riche intégré, upload d'images. **Seul le titre français est obligatoire** : le contenu anglais est optionnel, et tout champ anglais vide est remplacé par sa version française |
@@ -72,7 +72,7 @@ fonctionnant sans `sudo`.
     - aucun mail n'est envoyé en cas de refus, conformément à la demande ;
     - les Administrateurs ne sont pas prévenus par mail d'une nouvelle demande : la liste est visible sur leur page d'accueil ;
     - le formulaire est limité à 5 demandes par heure et par poste, et protégé par un pot de miel.
-14. **Évènements actifs / passés** : un évènement devient « passé » à l'heure de fin de sa dernière date. Un évènement en cours (date du jour non terminée, ou plusieurs dates dont une à venir) reste actif. Ordre par défaut : actifs du plus proche au plus lointain, passés du plus récent au plus ancien. Chaque tableau reste triable sur toutes ses colonnes.
+14. **Évènements actifs / passés** : un évènement devient « passé » à l'heure de fin de sa dernière date. Un évènement en cours (date du jour non terminée, ou plusieurs dates dont une à venir) reste actif. Ordre par défaut : actifs du plus proche au plus lointain, passés du plus récent au plus ancien. La liste affichée reste triable sur toutes ses colonnes.
 15. **Lieu** : optionnel selon la spec. Pour un Webinar, il peut contenir le lien de connexion.
 
 ## 4. Modèle de données
