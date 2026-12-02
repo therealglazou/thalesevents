@@ -6,13 +6,21 @@ Le produit est un outil, disponible en SaaS, de création et de gestion d'évèn
 
 Le produit envoie ses mails par un connecteur Exchange intégré. Un Administrateur choisit et configure le mode de connexion depuis l'application : Exchange Web Services, Microsoft Graph ou SMTP. Il peut envoyer un message de test et consulter l'historique des derniers envois. Un mode « journal local », sans envoi réel, sert aux phases de recette.
 
+## Contraintes techniques
+
+Le Produit est développé en PHP et utilise une base MySQL.
+
+## Installation
+
 Le produit est livré avec trois modes d'installation :
 
-- un script d'installation et de lancement pour Linux, qui demande au moins l'URL de base du service et les informations de connexion à la base de données ;
-- un script d'installation et de lancement pour macOS. Il demande l'URL de base du service, puis installe et gère lui-même la base de données sans poser aucune question à son sujet ;
-- un paquet d'installation pour serveur Red Hat Enterprise Linux 9, qui installe tout le nécessaire, base de données comprise, y compris sur un serveur sans accès à Internet.
+- un script d'installation et de lancement pour Linux, qui demande au moins l'URL de base du service et les informations liées à la base MySQL ;
+- un script d'installation et de lancement pour macOS. Il demande l'URL de base du service, puis installe et gère lui-même la base MySQL sans poser aucune question à son sujet ;
+- un paquet d'installation pour serveur Red Hat Enterprise Linux 9, qui installe tout le nécessaire, base MySQL comprise, y compris sur un serveur sans accès à Internet.
 
 Les deux scripts de poste de travail (Linux et macOS) fonctionnent sans droits « sudo ». Ils permettent de démarrer, d'arrêter et de redémarrer le service et d'en consulter l'état. L'arrêt libère complètement le port utilisé par le service. Relancer un script met à jour une installation existante sans perte de données. Le paquet serveur met en place une sauvegarde quotidienne, avec restauration possible.
+
+## Présentation
 
 En termes de présentation, le site Web correspondant est très lisible, intuitif et conforme au mieux aux fontes, couleurs et présentations de www.thalesgroup.com. Le bandeau de chaque page affiche le logo Thales.
 
