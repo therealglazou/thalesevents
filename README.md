@@ -154,6 +154,7 @@ Emails to invitees always use the event's language.
 ## Documentation
 
 These documents are in French:
+- `docs/FONCTIONNEL.md`: functional specification of the product, up to date with the current version.
 - `docs/ANALYSE.md`: analysis of the functional specification, requirement traceability, decisions on ambiguous points and data model.
 - `docs/SECURITE.md`: built-in security measures and points of attention for the cybersecurity review.
 
