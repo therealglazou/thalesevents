@@ -1,0 +1,168 @@
+# Modèle de spec RPM — rendu par build-rpm.sh (ne pas utiliser tel quel)
+%global te_app_dir /opt/thalesevents
+%global te_lib_dir /usr/lib/thalesevents
+%global te_var_dir /var/lib/thalesevents
+%global te_log_dir /var/log/thalesevents
+%{!?_unitdir:%global _unitdir /usr/lib/systemd/system}
+%global debug_package %{nil}
+%global __brp_mangle_shebangs %{nil}
+%global _buildshell /bin/bash
+
+Name:           thalesevents
+Version:        @VERSION@
+Release:        @RELEASE@%{?dist}
+Summary:        ThalesEvents - creation et gestion d'evenements (seminaires, webinars)
+License:        Proprietary
+BuildArch:      noarch
+Source0:        thalesevents-app-%{version}.tar.gz
+Source1:        thalesevents-packaging-%{version}.tar.gz
+AutoReqProv:    no
+
+@REQUIRES@
+@RECOMMENDS@
+Requires(pre):  shadow-utils
+Requires(post): systemd
+Requires(preun): systemd
+Requires(postun): systemd
+
+%description
+ThalesEvents : outil de creation et de gestion d'evenements (seminaires,
+webinars) en PHP / MySQL, avec connecteur Exchange (EWS, Microsoft Graph, SMTP),
+interface bilingue FR/EN et page publique d'inscription.
+
+Ce paquet installe l'application dans %{te_app_dir}, un pool PHP-FPM dedie,
+la configuration MySQL, la sauvegarde quotidienne (timer systemd) et la commande
+thalesevents-setup qui configure nginx, MySQL, SELinux, le pare-feu et TLS.
+
+Apres installation : thalesevents-setup --url https://evenements.example.com
+
+%prep
+%setup -q -c -n %{name}-%{version} -a 1
+
+%build
+# Application PHP sans compilation.
+
+%install
+rm -rf %{buildroot}
+. pkg/build.env
+
+# Application
+install -d %{buildroot}%{te_app_dir}
+cp -a app/. %{buildroot}%{te_app_dir}/
+find %{buildroot}%{te_app_dir} -type d -exec chmod 0755 {} +
+find %{buildroot}%{te_app_dir} -type f -exec chmod 0644 {} +
+
+# Outils, modèles et valeurs de construction
+install -D -m 0644 pkg/build.env                    %{buildroot}%{te_lib_dir}/build.env
+install -D -m 0755 pkg/thalesevents-setup           %{buildroot}%{_sbindir}/thalesevents-setup
+install -D -m 0755 pkg/thalesevents-backup          %{buildroot}%{_sbindir}/thalesevents-backup
+
+# Services
+install -D -m 0644 pkg/php-fpm-thalesevents.conf    %{buildroot}%{_sysconfdir}/php-fpm.d/thalesevents.conf
+install -D -m 0644 pkg/mysql-thalesevents.cnf       %{buildroot}%{_sysconfdir}/my.cnf.d/thalesevents.cnf
+install -D -m 0644 pkg/thalesevents-backup.service  %{buildroot}%{_unitdir}/thalesevents-backup.service
+install -D -m 0644 pkg/thalesevents-backup.timer    %{buildroot}%{_unitdir}/thalesevents-backup.timer
+install -D -m 0644 pkg/thalesevents.logrotate       %{buildroot}%{_sysconfdir}/logrotate.d/thalesevents
+
+# Données, journaux, configuration
+install -d -m 0750 %{buildroot}%{_sysconfdir}/thalesevents
+install -d -m 0770 %{buildroot}%{te_var_dir}/sessions
+install -d -m 0700 %{buildroot}%{te_var_dir}/backups
+install -d -m 0750 %{buildroot}%{te_log_dir}
+install -d %{buildroot}%{_sysconfdir}/nginx/conf.d
+
+# Liste des fichiers de l'application (droits selon dossiers inscriptibles / config)
+cfg_dir=$(dirname "$TE_CONFIG_REL")
+(cd %{buildroot} && find .%{te_app_dir} | LC_ALL=C sort) | while IFS= read -r p; do
+  p=${p#.}
+  rel=${p#%{te_app_dir}}; rel=${rel#/}
+  attr=""
+  for w in $TE_WRITABLE_DIRS; do
+    case "$rel/" in "$w/"*)
+      # Données privées hors racine web (storage : journaux, sessions, mails) : dossiers en 0750
+      if [ -d "%{buildroot}$p" ] && [ "$rel" != "$w" ] && [ "${w#"$TE_DOCROOT_REL"/}" = "$w" ]; then
+        attr="%%attr(0750,thalesevents,thalesevents) "
+      else
+        attr="%%attr(-,thalesevents,thalesevents) "
+      fi ;;
+    esac
+  done
+  if [ -z "$attr" ] && [ "$cfg_dir" != "." ]; then
+    case "$rel/" in
+      "$cfg_dir/") attr="%%attr(0750,root,thalesevents) " ;;
+      "$cfg_dir/"*) attr="%%attr(0640,root,thalesevents) " ;;
+    esac
+  fi
+  out=$p
+  case "$p" in *" "*) out="\"$p\"" ;; esac
+  if [ -d "%{buildroot}$p" ] && [ ! -L "%{buildroot}$p" ]; then
+    echo "%%dir ${attr}${out}"
+  else
+    echo "${attr}${out}"
+  fi
+done > app-files.list
+
+# Fichiers générés par thalesevents-setup (supprimés à la désinstallation)
+touch %{buildroot}%{te_app_dir}/$TE_CONFIG_REL
+touch %{buildroot}%{_sysconfdir}/nginx/conf.d/thalesevents.conf
+for f in thalesevents.env db.cnf nginx-app.conf; do touch %{buildroot}%{_sysconfdir}/thalesevents/$f; done
+echo "%%ghost %%config(noreplace) %%attr(0640,root,thalesevents) %{te_app_dir}/$TE_CONFIG_REL" >> app-files.list
+
+%pre
+getent group thalesevents >/dev/null || groupadd -r thalesevents
+getent passwd thalesevents >/dev/null || \
+  useradd -r -g thalesevents -d %{te_var_dir} -s /sbin/nologin \
+          -c "ThalesEvents (PHP-FPM)" thalesevents
+exit 0
+
+%post
+systemctl daemon-reload >/dev/null 2>&1 || :
+if [ "$1" -eq 1 ]; then
+  cat <<'EOT'
+
+  ThalesEvents est installé. Terminez la configuration (nginx, MySQL, SELinux, TLS) :
+
+      thalesevents-setup --url https://evenements.example.com
+
+EOT
+elif [ -s %{_sysconfdir}/thalesevents/thalesevents.env ]; then
+  %{_sbindir}/thalesevents-setup --refresh || :
+fi
+exit 0
+
+%preun
+if [ "$1" -eq 0 ]; then
+  systemctl disable --now thalesevents-backup.timer >/dev/null 2>&1 || :
+fi
+exit 0
+
+%postun
+systemctl daemon-reload >/dev/null 2>&1 || :
+if [ "$1" -eq 0 ]; then
+  systemctl try-reload-or-restart php-fpm.service >/dev/null 2>&1 || :
+  systemctl try-reload-or-restart nginx.service   >/dev/null 2>&1 || :
+fi
+exit 0
+
+%files -f app-files.list
+%{te_lib_dir}
+%{_sbindir}/thalesevents-setup
+%{_sbindir}/thalesevents-backup
+%config(noreplace) %{_sysconfdir}/php-fpm.d/thalesevents.conf
+%config(noreplace) %{_sysconfdir}/my.cnf.d/thalesevents.cnf
+%config(noreplace) %{_sysconfdir}/logrotate.d/thalesevents
+%{_unitdir}/thalesevents-backup.service
+%{_unitdir}/thalesevents-backup.timer
+%dir %attr(0750,root,thalesevents) %{_sysconfdir}/thalesevents
+%ghost %config(noreplace) %attr(0640,root,thalesevents) %{_sysconfdir}/thalesevents/thalesevents.env
+%ghost %config(noreplace) %attr(0640,root,thalesevents) %{_sysconfdir}/thalesevents/db.cnf
+%ghost %config(noreplace) %attr(0644,root,root) %{_sysconfdir}/thalesevents/nginx-app.conf
+%ghost %config(noreplace) %attr(0644,root,root) %{_sysconfdir}/nginx/conf.d/thalesevents.conf
+%dir %attr(0755,root,root) %{te_var_dir}
+%dir %attr(0770,root,thalesevents) %{te_var_dir}/sessions
+%dir %attr(0700,root,root) %{te_var_dir}/backups
+%dir %attr(0750,thalesevents,thalesevents) %{te_log_dir}
+
+%changelog
+* @CHANGELOG_DATE@ ThalesEvents <noreply@thalesevents.invalid> - @VERSION@-@RELEASE@
+- Paquet RHEL 9 : nginx, PHP-FPM, MySQL 8, SELinux, TLS, sauvegarde quotidienne.

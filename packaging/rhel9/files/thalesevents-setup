@@ -1,0 +1,577 @@
+#!/bin/bash
+# =============================================================================
+#  thalesevents-setup — configuration de ThalesEvents sur RHEL 9
+#
+#  Configure, de façon idempotente (relançable sans risque) :
+#    MySQL 8 local (sécurisation, base, compte applicatif), schéma initial,
+#    fichier de configuration de l'application, PHP-FPM, nginx (HTTP ou HTTPS),
+#    certificat TLS, SELinux, pare-feu, sauvegarde quotidienne.
+#
+#  Usage : thalesevents-setup [options]
+#    --url URL             URL de base publique (ex. https://evenements.example.com)
+#    --cert FICHIER        certificat TLS (PEM, chaîne complète) — sinon auto-signé
+#    --key FICHIER         clé privée TLS (PEM)
+#    --timezone TZ         fuseau horaire de l'application (défaut : celui du système)
+#    --db-host HÔTE        serveur MySQL externe (défaut : MySQL local géré par ce script)
+#    --db-port PORT        port MySQL (défaut : 3306)
+#    --db-name NOM         base (défaut : thalesevents)
+#    --db-user NOM         compte applicatif (défaut : thalesevents)
+#    --db-password MDP     mot de passe (obligatoire avec --db-host ; aléatoire en local)
+#    --no-firewall         ne pas ouvrir les ports dans firewalld
+#    -y, --yes             aucune question (valeurs par défaut / options uniquement)
+#    --refresh             réapplique droits, SELinux, nginx et redémarre les services
+#                          (appelé automatiquement lors d'une mise à jour du RPM)
+#    -h, --help
+# =============================================================================
+set -Eeuo pipefail
+umask 027
+
+LIB_DIR=/usr/lib/thalesevents
+APP_DIR=/opt/thalesevents
+ETC_DIR=/etc/thalesevents
+VAR_DIR=/var/lib/thalesevents
+LOG_DIR=/var/log/thalesevents
+ENV_FILE=$ETC_DIR/thalesevents.env
+DB_CNF=$ETC_DIR/db.cnf
+NGINX_CONF=/etc/nginx/conf.d/thalesevents.conf
+NGINX_APP=$ETC_DIR/nginx-app.conf
+TLS_CRT=/etc/pki/tls/certs/thalesevents.crt
+TLS_KEY=/etc/pki/tls/private/thalesevents.key
+MYSQL_SOCK=/var/lib/mysql/mysql.sock
+ROOT_CNF=/root/.my.cnf
+
+msg()  { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
+ok()   { printf '\033[1;32m ✓ \033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m[!]\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[1;31m[x]\033[0m %s\n' "$*" >&2; exit 1; }
+usage(){ sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+trap 'die "Échec ligne $LINENO : $BASH_COMMAND"' ERR
+
+[[ $EUID -eq 0 ]] || die "À lancer en root (sudo thalesevents-setup ...)."
+[[ -r $LIB_DIR/build.env ]] || die "$LIB_DIR/build.env introuvable : le paquet thalesevents est-il installé ?"
+# shellcheck source=/dev/null
+. "$LIB_DIR/build.env"
+
+# Valeurs d'une exécution précédente (idempotence)
+TE_BASE_URL="" TE_DB_HOST="" TE_DB_PORT="" TE_DB_NAME="" TE_DB_USER="" TE_DB_LOCAL=""
+TE_FIREWALL="" TE_BACKUP_KEEP_DAYS="" TE_TIMEZONE=""
+# shellcheck source=/dev/null
+[[ -r $ENV_FILE ]] && . "$ENV_FILE"
+
+URL=${TE_BASE_URL:-}
+DB_HOST=${TE_DB_HOST:-}
+DB_PORT=${TE_DB_PORT:-3306}
+DB_NAME=${TE_DB_NAME:-thalesevents}
+DB_USER=${TE_DB_USER:-thalesevents}
+DB_PASS=""
+CERT_IN="" KEY_IN=""
+TIMEZONE=${TE_TIMEZONE:-}
+FIREWALL=${TE_FIREWALL:-1}
+BACKUP_KEEP=${TE_BACKUP_KEEP_DAYS:-14}
+ASSUME_YES=0 REFRESH=0 DB_HOST_SET=0
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --url)            URL=$2; shift 2 ;;
+    --cert)           CERT_IN=$2; shift 2 ;;
+    --key)            KEY_IN=$2; shift 2 ;;
+    --timezone)       TIMEZONE=$2; shift 2 ;;
+    --db-host)        DB_HOST=$2; DB_HOST_SET=1; shift 2 ;;
+    --db-port)        DB_PORT=$2; shift 2 ;;
+    --db-name)        DB_NAME=$2; shift 2 ;;
+    --db-user)        DB_USER=$2; shift 2 ;;
+    --db-password)    DB_PASS=$2; shift 2 ;;
+    --no-firewall)    FIREWALL=0; shift ;;
+    -y|--yes)         ASSUME_YES=1; shift ;;
+    --refresh)        REFRESH=1; ASSUME_YES=1; shift ;;
+    -h|--help)        usage 0 ;;
+    *)                warn "Option inconnue : $1"; usage 1 ;;
+  esac
+done
+
+if [[ $DB_HOST_SET -eq 0 && ${TE_DB_LOCAL:-1} == 1 ]]; then DB_HOST=""; fi
+DB_LOCAL=1; [[ -n $DB_HOST && $DB_HOST != "127.0.0.1" && $DB_HOST != "localhost" ]] && DB_LOCAL=0
+# MySQL local : l'application et les outils passent par le socket Unix (aucun trafic TCP)
+DB_SOCKET=""
+if [[ $DB_LOCAL -eq 1 ]]; then DB_HOST="localhost"; DB_SOCKET=$MYSQL_SOCK; fi
+
+[[ $DB_NAME =~ ^[A-Za-z0-9_]{1,64}$ ]] || die "Nom de base invalide : $DB_NAME"
+[[ $DB_USER =~ ^[A-Za-z0-9_]{1,32}$ ]] || die "Nom de compte MySQL invalide : $DB_USER"
+[[ $DB_PORT =~ ^[0-9]+$ ]] || die "Port MySQL invalide : $DB_PORT"
+
+# --------------------------------------------------------------------------- contrôles
+. /etc/os-release
+[[ ${VERSION_ID%%.*} == 9 ]] || warn "Système ${PRETTY_NAME:-inconnu} : ce paquet vise RHEL 9."
+php_ok=$(php -r 'echo PHP_VERSION_ID >= 80100 ? 1 : 0;' 2>/dev/null || echo 0)
+[[ $php_ok == 1 ]] || die "PHP ≥ 8.1 requis (installé : $(php -r 'echo PHP_VERSION;' 2>/dev/null || echo aucun)). Voir install-rhel9.sh."
+# Extensions utilisées par ThalesEvents (sodium n'est PAS requis : absent de RHEL 9)
+for ext in pdo_mysql mbstring dom openssl curl fileinfo session json; do
+  php -m 2>/dev/null | grep -qix "$ext" || die "Extension PHP manquante : $ext"
+done
+
+# Fuseau horaire de l'application : option, puis exécution précédente, puis système
+if [[ -z $TIMEZONE ]]; then
+  TIMEZONE=$(timedatectl show -p Timezone --value 2>/dev/null || true)
+  [[ -n $TIMEZONE && $TIMEZONE != UTC && $TIMEZONE != Etc/UTC ]] || TIMEZONE=Europe/Paris
+fi
+# shellcheck disable=SC2016  # code PHP : $argv ne doit pas être développé par bash
+php -r 'new DateTimeZone($argv[1]);' "$TIMEZONE" 2>/dev/null || die "Fuseau horaire inconnu : $TIMEZONE"
+
+# --------------------------------------------------------------------------- URL
+if [[ -z $URL && $ASSUME_YES -eq 0 && -t 0 ]]; then
+  read -r -p "URL de base publique de ThalesEvents (ex. https://evenements.example.com) : " URL
+fi
+[[ -n $URL ]] || die "URL de base obligatoire : --url https://..."
+URL=${URL%/}
+[[ $URL =~ ^(https?)://([A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(:([0-9]{1,5}))?(/.*)?$ ]] \
+  || die "URL invalide : $URL"
+SCHEME=${BASH_REMATCH[1]}
+HOST=${BASH_REMATCH[2]}
+PORT=${BASH_REMATCH[4]}
+URL_PATH=${BASH_REMATCH[5]}
+[[ -z $URL_PATH || $URL_PATH == "/" ]] \
+  || die "Installation dans un sous-chemin ($URL_PATH) non prise en charge : utilisez un nom d'hôte dédié."
+if [[ -z $PORT ]]; then if [[ $SCHEME == https ]]; then PORT=443; else PORT=80; fi; fi
+HOST_LC=${HOST,,}
+
+DOCROOT="$APP_DIR"
+[[ $TE_DOCROOT_REL != "." ]] && DOCROOT="$APP_DIR/$TE_DOCROOT_REL"
+
+gen_pw() { printf '%s' "$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 28)Aa9_"; }
+sql_str() { local s=${1//\\/\\\\}; s=${s//\'/\\\'}; printf "'%s'" "$s"; }
+
+# =========================================================================== MySQL
+mysql_root() { mysql --defaults-file="$ROOT_CNF" --protocol=socket -S "$MYSQL_SOCK" "$@"; }
+
+setup_mysql_local() {
+  msg "MySQL local"
+  systemctl enable --now mysqld.service >/dev/null
+  for _ in $(seq 1 60); do
+    mysqladmin --no-defaults -S "$MYSQL_SOCK" ping >/dev/null 2>&1 && break
+    sleep 1
+  done
+  [[ -S $MYSQL_SOCK ]] || die "MySQL ne démarre pas (journalctl -u mysqld)."
+
+  if [[ -s $ROOT_CNF ]] && mysql_root -e 'SELECT 1' >/dev/null 2>&1; then
+    ok "accès administrateur MySQL via $ROOT_CNF"
+  elif mysql --no-defaults -uroot -S "$MYSQL_SOCK" -e 'SELECT 1' >/dev/null 2>&1; then
+    local rootpw; rootpw=$(gen_pw)
+    mysql --no-defaults -uroot -S "$MYSQL_SOCK" <<SQL
+ALTER USER 'root'@'localhost' IDENTIFIED BY $(sql_str "$rootpw");
+DELETE FROM mysql.user WHERE User='';
+DROP DATABASE IF EXISTS test;
+DELETE FROM mysql.db WHERE Db='test' OR Db='test\\_%';
+FLUSH PRIVILEGES;
+SQL
+    [[ -e $ROOT_CNF ]] && cp -p "$ROOT_CNF" "$ROOT_CNF.bak-$(date +%Y%m%d%H%M%S)"
+    (umask 077; printf '[client]\nuser=root\npassword="%s"\nsocket=%s\n' "$rootpw" "$MYSQL_SOCK" > "$ROOT_CNF")
+    ok "MySQL sécurisé : mot de passe root aléatoire enregistré dans $ROOT_CNF (0600)"
+  else
+    die "Accès root MySQL impossible. Créez $ROOT_CNF ([client] user=root password=...) puis relancez."
+  fi
+
+  if [[ -z $DB_PASS && -r $DB_CNF ]]; then
+    DB_PASS=$(sed -n 's/^password="\(.*\)"$/\1/p' "$DB_CNF" | head -n1)
+  fi
+  [[ -n $DB_PASS ]] || DB_PASS=$(gen_pw)
+
+  # Le compte applicatif a tous les droits sur SA base : ThalesEvents met lui-même
+  # son schéma à jour (CREATE TABLE IF NOT EXISTS) au premier accès après une mise à jour.
+  local u
+  {
+    echo "CREATE DATABASE IF NOT EXISTS \`$DB_NAME\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+    for u in localhost 127.0.0.1; do
+      echo "CREATE USER IF NOT EXISTS '$DB_USER'@'$u' IDENTIFIED BY $(sql_str "$DB_PASS");"
+      echo "ALTER USER '$DB_USER'@'$u' IDENTIFIED BY $(sql_str "$DB_PASS");"
+      echo "GRANT ALL PRIVILEGES ON \`$DB_NAME\`.* TO '$DB_USER'@'$u';"
+    done
+    echo "FLUSH PRIVILEGES;"
+  } | mysql_root
+  ok "base « $DB_NAME » et compte « $DB_USER » prêts (MySQL $(mysql_root -N -e 'SELECT VERSION()'))"
+}
+
+write_db_cnf() {
+  (umask 027
+   if [[ -n $DB_SOCKET ]]; then
+     printf '[client]\nsocket=%s\nuser=%s\npassword="%s"\ndefault-character-set=utf8mb4\n' \
+       "$DB_SOCKET" "$DB_USER" "$DB_PASS" > "$DB_CNF"
+   else
+     printf '[client]\nhost=%s\nport=%s\nuser=%s\npassword="%s"\ndefault-character-set=utf8mb4\n' \
+       "$DB_HOST" "$DB_PORT" "$DB_USER" "$DB_PASS" > "$DB_CNF"
+   fi)
+  chown root:thalesevents "$DB_CNF"; chmod 0640 "$DB_CNF"
+}
+
+db() { mysql --defaults-file="$DB_CNF" "$@"; }
+
+import_schema() {
+  local n
+  n=$(db -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$DB_NAME'")
+  if [[ $n -gt 0 ]]; then ok "schéma existant ($n tables) conservé — ThalesEvents l'actualise lui-même si besoin"; return; fi
+  if [[ -z ${TE_SCHEMA_FILES:-} ]]; then
+    ok "base vide : le schéma sera créé par l'application"
+    return
+  fi
+  local f
+  for f in $TE_SCHEMA_FILES; do
+    [[ -f $APP_DIR/$f ]] || { warn "script SQL absent : $f"; continue; }
+    db "$DB_NAME" < "$APP_DIR/$f"
+    ok "schéma importé : $f"
+  done
+}
+
+# =========================================================================== config app
+# Format lu par ThalesEvents (src/Config.php) et écrit par bin/install.php :
+#   return ['base_url', 'listen', 'timezone', 'debug', 'app_secret',
+#           'db' => ['host', 'port', 'name', 'user', 'pass', 'socket']];
+# app_secret chiffre les secrets du connecteur Exchange stockés en base : il est
+# TOUJOURS conservé d'une exécution à l'autre (sinon ces secrets deviendraient illisibles).
+write_app_config() {
+  local f="$APP_DIR/$TE_CONFIG_REL"
+  if [[ -s $f ]] && ! grep -q 'thalesevents-setup' "$f"; then
+    cp -p "$f" "$f.bak-$(date +%Y%m%d%H%M%S)"
+    warn "configuration existante sauvegardée : $f.bak-* (sa clé app_secret est reprise)"
+  fi
+  install -d -o root -g thalesevents -m 0750 "$(dirname "$f")"
+  # shellcheck disable=SC2016  # code PHP entre guillemets simples (variables PHP)
+  TE_CFG="$f" TE_URL="$URL" TE_TZ="$TIMEZONE" TE_DBH="$DB_HOST" TE_DBP="$DB_PORT" TE_DBN="$DB_NAME" \
+  TE_DBU="$DB_USER" TE_DBW="$DB_PASS" TE_DBS="$DB_SOCKET" \
+  php -d display_errors=stderr -r '
+    $old = is_file(getenv("TE_CFG")) ? (include getenv("TE_CFG")) : [];
+    $old = is_array($old) ? $old : [];
+    $secret = (string) ($old["app_secret"] ?? "");
+    if (!preg_match("/^[0-9a-f]{64}$/", $secret)) {
+        $secret = bin2hex(random_bytes(32));
+    }
+    $c = [
+      "base_url"   => getenv("TE_URL"),
+      "listen"     => "",               // inutilisé sous nginx / PHP-FPM
+      "timezone"   => getenv("TE_TZ"),
+      "debug"      => false,
+      "app_secret" => $secret,
+      "db" => [
+        "host"   => getenv("TE_DBH"),
+        "port"   => (int) getenv("TE_DBP"),
+        "name"   => getenv("TE_DBN"),
+        "user"   => getenv("TE_DBU"),
+        "pass"   => getenv("TE_DBW"),
+        "socket" => (string) getenv("TE_DBS"),
+      ],
+    ];
+    echo "<?php\n// Généré par thalesevents-setup le " . date("c") . "\n";
+    echo "// Ne pas modifier : relancer thalesevents-setup (voir /etc/thalesevents/).\n";
+    echo "return " . var_export($c, true) . ";\n";' > "$f.tmp"
+  php -l "$f.tmp" >/dev/null
+  chown root:thalesevents "$f.tmp"; chmod 0640 "$f.tmp"
+  mv -f "$f.tmp" "$f"
+  ok "configuration de l'application : $f (fuseau $TIMEZONE)"
+}
+
+write_env() {
+  {
+    echo "# Généré par thalesevents-setup — relancer thalesevents-setup pour modifier"
+    printf 'TE_BASE_URL=%q\n'         "$URL"
+    printf 'TE_TIMEZONE=%q\n'         "$TIMEZONE"
+    printf 'TE_DB_LOCAL=%q\n'         "$DB_LOCAL"
+    printf 'TE_DB_HOST=%q\n'          "$DB_HOST"
+    printf 'TE_DB_PORT=%q\n'          "$DB_PORT"
+    printf 'TE_DB_NAME=%q\n'          "$DB_NAME"
+    printf 'TE_DB_USER=%q\n'          "$DB_USER"
+    printf 'TE_FIREWALL=%q\n'         "$FIREWALL"
+    printf 'TE_BACKUP_KEEP_DAYS=%q\n' "$BACKUP_KEEP"
+  } > "$ENV_FILE"
+  chown root:thalesevents "$ENV_FILE"; chmod 0640 "$ENV_FILE"
+}
+
+# =========================================================================== droits / SELinux
+apply_permissions() {
+  msg "Droits et SELinux"
+  local d
+  for d in $TE_WRITABLE_DIRS; do
+    install -d -o thalesevents -g thalesevents -m 0755 "$APP_DIR/$d"
+    chown -R thalesevents:thalesevents "$APP_DIR/$d"
+  done
+  # Données privées de l'application (journaux, sessions, mails du mode « journal »)
+  if [[ -d $APP_DIR/storage ]]; then
+    find "$APP_DIR/storage" -mindepth 1 -type d -exec chmod 0750 {} +
+  fi
+  install -d -o root -g thalesevents -m 0770 "$VAR_DIR/sessions"
+  install -d -o thalesevents -g thalesevents -m 0750 "$LOG_DIR"
+
+  if command -v selinuxenabled >/dev/null 2>&1 && selinuxenabled; then
+    fctx() { semanage fcontext -a -t "$1" "$2" 2>/dev/null || semanage fcontext -m -t "$1" "$2"; }
+    fctx httpd_sys_content_t    "$APP_DIR(/.*)?"
+    for d in $TE_WRITABLE_DIRS; do fctx httpd_sys_rw_content_t "$APP_DIR/$d(/.*)?"; done
+    fctx httpd_sys_rw_content_t "$VAR_DIR/sessions(/.*)?"
+    fctx httpd_log_t            "$LOG_DIR(/.*)?"
+    restorecon -RF "$APP_DIR" "$VAR_DIR" "$LOG_DIR"
+    # Connecteur Exchange (EWS / Graph / SMTP) et MySQL externe en TCP
+    setsebool -P httpd_can_network_connect on
+    setsebool -P httpd_can_network_connect_db on
+    if [[ $PORT != 80 && $PORT != 443 ]] && ! semanage port -l | grep -E '^http_port_t' | grep -qw "$PORT"; then
+      semanage port -a -t http_port_t -p tcp "$PORT" 2>/dev/null || semanage port -m -t http_port_t -p tcp "$PORT"
+    fi
+    ok "SELinux : contextes, booléens httpd_can_network_connect(_db)"
+  else
+    warn "SELinux désactivé : étape ignorée (recommandé : mode enforcing)."
+  fi
+}
+
+# =========================================================================== TLS
+setup_tls() {
+  [[ $SCHEME == https ]] || return 0
+  msg "Certificat TLS"
+  mkdir -p "$(dirname "$TLS_CRT")" "$(dirname "$TLS_KEY")"
+  if [[ -n $CERT_IN || -n $KEY_IN ]]; then
+    [[ -r $CERT_IN && -r $KEY_IN ]] || die "--cert et --key doivent désigner deux fichiers lisibles."
+    openssl x509 -in "$CERT_IN" -noout >/dev/null 2>&1 || die "Certificat invalide : $CERT_IN"
+    openssl pkey -in "$KEY_IN" -noout >/dev/null 2>&1 || die "Clé invalide : $KEY_IN"
+    [[ "$(openssl x509 -in "$CERT_IN" -noout -pubkey | openssl sha256)" == \
+       "$(openssl pkey -in "$KEY_IN" -pubout | openssl sha256)" ]] || die "La clé ne correspond pas au certificat."
+    install -m 0644 "$CERT_IN" "$TLS_CRT"
+    install -m 0600 "$KEY_IN"  "$TLS_KEY"
+    ok "certificat installé : $TLS_CRT"
+  elif [[ -s $TLS_CRT && -s $TLS_KEY ]]; then
+    ok "certificat existant conservé : $TLS_CRT"
+  else
+    local san="DNS:$HOST_LC"
+    [[ $HOST_LC =~ ^[0-9.]+$ || $HOST_LC == \[* ]] && san="IP:${HOST_LC//[\[\]]/}"
+    openssl req -x509 -newkey rsa:3072 -nodes -days 825 -sha256 \
+      -subj "/CN=${HOST_LC//[\[\]]/}" -addext "subjectAltName=$san" \
+      -keyout "$TLS_KEY" -out "$TLS_CRT" >/dev/null 2>&1
+    chmod 0600 "$TLS_KEY"; chmod 0644 "$TLS_CRT"
+    warn "certificat AUTO-SIGNÉ créé ($TLS_CRT) : remplacez-le (--cert/--key) avant la mise en production."
+  fi
+  if command -v restorecon >/dev/null 2>&1; then restorecon -F "$TLS_CRT" "$TLS_KEY"; fi
+}
+
+# =========================================================================== nginx
+# Les pages PHP reçoivent leurs en-têtes de sécurité de l'application elle-même
+# (CSP stricte, X-Frame-Options DENY, nosniff, Referrer-Policy, Permissions-Policy, HSTS en HTTPS).
+# nginx ne les ajoute donc PAS au niveau serveur, pour éviter des doublons contradictoires ;
+# il les pose seulement sur les fichiers statiques qu'il sert lui-même.
+write_nginx() {
+  msg "nginx"
+  local listen6=0 d protect="" deny_dirs="" https_flag="" hsts=""
+  [[ -f /proc/net/if_inet6 ]] && listen6=1
+  if [[ $SCHEME == https ]]; then
+    https_flag="fastcgi_param HTTPS on;"
+    hsts="    add_header Strict-Transport-Security \"max-age=31536000\" always;"
+  fi
+  local static_headers="    add_header X-Content-Type-Options \"nosniff\" always;
+    add_header X-Frame-Options \"DENY\" always;
+    add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;
+$hsts"
+
+  # Dossiers inscriptibles exposés sous la racine web : fichiers déposés servis en « bac à sable »,
+  # jamais d'exécution PHP (mêmes règles que public/router.php et public/uploads/.htaccess)
+  for d in $TE_WRITABLE_DIRS; do
+    local web=""
+    if [[ $TE_DOCROOT_REL == "." ]]; then web="/$d/"
+    elif [[ $d == "$TE_DOCROOT_REL/"* ]]; then web="/${d#"$TE_DOCROOT_REL"/}/"
+    fi
+    [[ -n $web ]] || continue
+    case "${d##*/}" in
+      uploads|upload|images|img|media|files|medias)
+        protect+="location ^~ $web {
+    location ~ /\\. { deny all; }
+    location ~* \\.(?:php[0-9]?|phtml|phar|pl|py|cgi|sh|html?|svgz?|xml|js)\$ { deny all; }
+    add_header Content-Security-Policy \"default-src 'none'; sandbox\" always;
+$static_headers
+    expires 7d;
+    try_files \$uri =404;
+}
+" ;;
+      *) deny_dirs+="${d#./}|" ;;
+    esac
+  done
+  # Racine web = racine du produit : masquer le code, la configuration et les données
+  if [[ $TE_DOCROOT_REL == "." ]]; then
+    deny_dirs+="config|src|sql|database|db|docs|templates|lang|lib|vendor|bin|install|storage|data|var|logs|log|tmp|cache|sessions|tests|packaging|scripts"
+  fi
+  deny_dirs=${deny_dirs%|}
+  local deny_block=""
+  [[ -n $deny_dirs ]] && deny_block="location ~ ^/(?:$deny_dirs)(?:/|\$) { deny all; }"
+
+  cat > "$NGINX_APP.tmp" <<EOF
+# Généré par thalesevents-setup — ne pas modifier : relancer thalesevents-setup
+root $DOCROOT;
+index index.php;
+charset utf-8;
+client_max_body_size 25m;
+server_tokens off;
+
+access_log /var/log/nginx/thalesevents.access.log;
+error_log  /var/log/nginx/thalesevents.error.log warn;
+
+# Fichiers cachés et sensibles
+location ~ /\.(?!well-known/) { deny all; }
+location ~* \.(?:sh|sql|md|log|eml|bak|dist|ini|lock|ya?ml|env|cnf|sample|example|tmp)$ { deny all; }
+location ~* \.bak-[0-9]+$ { deny all; }
+# Routeur du serveur intégré « php -S » : inutile derrière nginx
+location = /router.php { deny all; }
+$deny_block
+
+$protect
+# Ressources statiques (feuille de style, script, logos)
+location ^~ /assets/ {
+    try_files \$uri =404;
+$static_headers
+    expires 7d;
+    access_log off;
+}
+
+# Contrôleur frontal : /e/{jeton}, /events, /admin/users, /setup, /register, /lang/en...
+location / {
+    try_files \$uri \$uri/ /index.php\$is_args\$args;
+}
+
+location ~ \.php$ {
+    try_files \$fastcgi_script_name =404;
+    include fastcgi_params;
+    fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;
+    fastcgi_param HTTP_PROXY "";
+    $https_flag
+    fastcgi_read_timeout 300s;
+    fastcgi_buffer_size 32k;
+    fastcgi_buffers 16 16k;
+    fastcgi_pass unix:/run/php-fpm/thalesevents.sock;
+}
+EOF
+
+  local l4 l6 server_name=${HOST_LC//[\[\]]/}
+  [[ $HOST_LC == \[* ]] && server_name="_"
+  {
+    echo "# Généré par thalesevents-setup — ne pas modifier : relancer thalesevents-setup"
+    echo "# ThalesEvents $TE_VERSION — $URL"
+    if [[ $SCHEME == https ]]; then
+      if [[ $PORT == 443 ]]; then
+        echo "server {"
+        echo "    listen 80;"; [[ $listen6 -eq 1 ]] && echo "    listen [::]:80;"
+        echo "    server_name $server_name;"
+        echo "    server_tokens off;"
+        echo "    location / { return 301 https://\$host\$request_uri; }"
+        echo "}"
+      fi
+      l4="    listen $PORT ssl http2;"; l6="    listen [::]:$PORT ssl http2;"
+      echo "server {"
+      echo "$l4"; [[ $listen6 -eq 1 ]] && echo "$l6"
+      echo "    server_name $server_name;"
+      echo "    ssl_certificate     $TLS_CRT;"
+      echo "    ssl_certificate_key $TLS_KEY;"
+      echo "    ssl_protocols TLSv1.2 TLSv1.3;"
+      echo "    ssl_prefer_server_ciphers off;"
+      echo "    ssl_session_cache shared:thalesevents_tls:10m;"
+      echo "    ssl_session_timeout 1d;"
+      echo "    ssl_session_tickets off;"
+      echo "    include $NGINX_APP;"
+      echo "}"
+    else
+      echo "server {"
+      echo "    listen $PORT;"; [[ $listen6 -eq 1 ]] && echo "    listen [::]:$PORT;"
+      echo "    server_name $server_name;"
+      echo "    include $NGINX_APP;"
+      echo "}"
+    fi
+  } > "$NGINX_CONF.tmp"
+
+  # Validation avant remplacement : en cas d'erreur, l'ancienne configuration est conservée
+  local old_app="" old_conf=""
+  [[ -f $NGINX_APP ]] && old_app=$(mktemp) && cp -p "$NGINX_APP" "$old_app"
+  [[ -f $NGINX_CONF ]] && old_conf=$(mktemp) && cp -p "$NGINX_CONF" "$old_conf"
+  mv -f "$NGINX_APP.tmp" "$NGINX_APP"; mv -f "$NGINX_CONF.tmp" "$NGINX_CONF"
+  chmod 0644 "$NGINX_APP" "$NGINX_CONF"
+  if ! nginx -t -q 2>/tmp/thalesevents-nginx.err; then
+    if [[ -n $old_app ]]; then mv -f "$old_app" "$NGINX_APP"; else rm -f "$NGINX_APP"; fi
+    if [[ -n $old_conf ]]; then mv -f "$old_conf" "$NGINX_CONF"; else rm -f "$NGINX_CONF"; fi
+    cat /tmp/thalesevents-nginx.err >&2
+    die "Configuration nginx invalide : ancienne configuration restaurée."
+  fi
+  rm -f "${old_app:-/nonexistent}" "${old_conf:-/nonexistent}" /tmp/thalesevents-nginx.err
+  if command -v restorecon >/dev/null 2>&1; then restorecon -F "$NGINX_CONF" "$NGINX_APP"; fi
+  ok "virtual host : $NGINX_CONF"
+}
+
+# =========================================================================== services
+start_services() {
+  msg "Services"
+  php-fpm -t >/dev/null 2>&1 || { php-fpm -t; die "Configuration PHP-FPM invalide."; }
+  systemctl enable php-fpm.service nginx.service >/dev/null 2>&1
+  systemctl restart php-fpm.service
+  if systemctl is-active -q nginx.service; then systemctl reload nginx.service; else systemctl start nginx.service; fi
+  systemctl enable --now thalesevents-backup.timer >/dev/null 2>&1
+  ok "php-fpm, nginx et thalesevents-backup.timer actifs"
+}
+
+setup_firewall() {
+  [[ $FIREWALL -eq 1 ]] || return 0
+  if systemctl is-active -q firewalld.service 2>/dev/null; then
+    msg "Pare-feu"
+    if [[ $PORT == 443 ]]; then
+      firewall-cmd -q --permanent --add-service=https
+      firewall-cmd -q --permanent --add-service=http
+    elif [[ $PORT == 80 ]]; then
+      firewall-cmd -q --permanent --add-service=http
+    else
+      firewall-cmd -q --permanent --add-port="$PORT/tcp"
+    fi
+    firewall-cmd -q --reload
+    ok "firewalld : port $PORT ouvert (MySQL reste fermé)"
+  else
+    warn "firewalld inactif : ouvrez le port $PORT/tcp sur votre pare-feu."
+  fi
+}
+
+# Contrôle final : la page de connexion (ou /setup au premier lancement) doit répondre
+smoke_test() {
+  local code
+  code=$(curl -sk -o /dev/null -w '%{http_code}' --resolve "${HOST_LC//[\[\]]/}:$PORT:127.0.0.1" "$URL/login" 2>/dev/null || echo 000)
+  if [[ $code =~ ^(200|302)$ ]]; then ok "réponse HTTP $code sur $URL/login"
+  else warn "réponse HTTP $code sur $URL/login — voir /var/log/nginx/thalesevents.error.log et $LOG_DIR/php-error.log"
+  fi
+}
+
+# =========================================================================== exécution
+if [[ $REFRESH -eq 1 ]]; then
+  [[ -s $ENV_FILE ]] || die "Aucune configuration existante : lancez d'abord thalesevents-setup --url ..."
+  apply_permissions
+  write_nginx
+  start_services
+  ok "ThalesEvents $TE_VERSION rafraîchi."
+  exit 0
+fi
+
+msg "Configuration de ThalesEvents $TE_VERSION pour $URL"
+if [[ $DB_LOCAL -eq 1 ]]; then
+  setup_mysql_local
+else
+  [[ -n $DB_PASS ]] || { [[ -r $DB_CNF ]] && DB_PASS=$(sed -n 's/^password="\(.*\)"$/\1/p' "$DB_CNF" | head -n1); }
+  [[ -n $DB_PASS ]] || die "--db-password obligatoire avec une base externe."
+fi
+[[ $DB_PASS != *'"'* ]] || die "Le mot de passe MySQL ne doit pas contenir de guillemet double."
+write_db_cnf
+db -e 'SELECT 1' "$DB_NAME" >/dev/null || die "Connexion MySQL impossible avec $DB_USER@${DB_SOCKET:-$DB_HOST:$DB_PORT}/$DB_NAME"
+import_schema
+write_app_config
+write_env
+apply_permissions
+setup_tls
+write_nginx
+start_services
+setup_firewall
+smoke_test
+
+cat <<EOF
+
+  ThalesEvents $TE_VERSION est en service : $URL
+
+  Étape suivante : ouvrez $URL/setup pour créer le premier Administrateur,
+  puis configurez le connecteur Exchange dans l'administration.
+
+  Configuration     : $ENV_FILE (relancer thalesevents-setup pour modifier)
+  Accès MySQL       : $DB_CNF  (root : $ROOT_CNF)
+  Fuseau horaire    : $TIMEZONE (--timezone pour le changer)
+  Sauvegardes       : $VAR_DIR/backups (quotidiennes, $BACKUP_KEEP jours) — thalesevents-backup
+  Journaux          : /var/log/nginx/thalesevents.*.log, $LOG_DIR/php-error.log
+
+EOF

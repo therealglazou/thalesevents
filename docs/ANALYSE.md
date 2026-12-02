@@ -17,6 +17,7 @@ fonctionnant sans `sudo`.
 | G4 | Script macOS | `install-macos.sh` (compatible bash 3.2 / BSD). **MySQL installé et géré automatiquement sans aucune question** : instance privée par socket Unix, mots de passe aléatoires, démarrage/arrêt/sauvegarde intégrés |
 | G5 | Sans droits sudo | Tout est installé dans le répertoire du produit ; serveur `php -S` sur port non privilégié ; aucun fichier système modifié |
 | G6 | Charte visuelle proche de thalesgroup.com | Bleu nuit Thales `#242A75`, turquoise `#00BBDD`, fonds blancs/gris clair, typographie sans‑serif sobre, bandeau sombre, cartes aérées |
+| G7 | (2 décembre 2026) Packaging complet pour Red Hat 9 avec nginx, incluant tout le nécessaire, MySQL compris | `packaging/rhel9/` : `build-rpm.sh` produit le RPM `thalesevents` (dépendances nginx, PHP‑FPM ≥ 8.1, MySQL 8) et un bundle en ligne ou hors ligne. `install-rhel9.sh` active le flux PHP et installe. `thalesevents-setup` configure MySQL, l'application, nginx, TLS, SELinux et le pare‑feu. Sauvegarde quotidienne par timer systemd. Voir `packaging/rhel9/README.md`. **Intégré au code et vérifié sur la version 1.6.0** (décision 17) |
 | C1 | Comptes Administrateur / Créateur : mail, nom, prénom, mot de passe | Table `users` |
 | C2 | Premier lancement : création du premier Administrateur | Écran `/setup` actif tant qu'aucun compte n'existe |
 | C3 | Admin : créer/éditer/supprimer Admins et Créateurs | `/admin/users` |
@@ -74,6 +75,24 @@ fonctionnant sans `sudo`.
     - le formulaire est limité à 5 demandes par heure et par poste, et protégé par un pot de miel.
 14. **Évènements actifs / passés** : un évènement devient « passé » à l'heure de fin de sa dernière date. Un évènement en cours (date du jour non terminée, ou plusieurs dates dont une à venir) reste actif. Ordre par défaut : actifs du plus proche au plus lointain, passés du plus récent au plus ancien. La liste affichée reste triable sur toutes ses colonnes.
 15. **Lieu** : optionnel selon la spec. Pour un Webinar, il peut contenir le lien de connexion.
+16. **Packaging RHEL 9** (demande du 2 décembre 2026) :
+    - c'est un mode **serveur**, distinct de G5 : services systemd, `sudo` requis, compte système `thalesevents`, SELinux enforcing pris en charge ;
+    - MySQL 8 de RHEL (AppStream) est installé en dépendance et géré automatiquement, sans question : il n'écoute que sur 127.0.0.1, son mot de passe root est aléatoire (`/root/.my.cnf`) et le compte applicatif a son propre mot de passe aléatoire. Une base externe reste possible avec `--db-host` ;
+    - PHP par défaut de RHEL 9 = 8.0 : l'installeur active le flux de module PHP ≥ 8.1 le plus récent ;
+    - application dans `/opt/thalesevents` ; configuration générée par `thalesevents-setup`, qui est idempotent ;
+    - HTTPS par défaut, avec redirection depuis HTTP. Le certificat est fourni par l'exploitant, sinon un certificat auto‑signé est créé en attendant ;
+    - `httpd_can_network_connect` est activé pour le connecteur Exchange (EWS, Graph, SMTP). Le délai PHP / nginx est de 300 s pour les envois synchrones ;
+    - bundle hors ligne : il embarque nginx, PHP, MySQL et toutes leurs dépendances, pour un serveur sans accès Internet ;
+    - les hypothèses faites sans le code (format de `config/config.php`, racine web, dossiers inscriptibles, scripts SQL) ont été **vérifiées et corrigées** : voir la décision 17.
+17. **Intégration du packaging RHEL 9 au code** (2 décembre 2026, version 1.6.0) :
+    - **Configuration** : `thalesevents-setup` écrit exactement le format lu par l'application (`db.pass` et non `db.password` ; ajout de `timezone`, `app_secret`, `db.socket`). La clé `app_secret` est toujours conservée, car elle chiffre les secrets Exchange en base ;
+    - **Extension sodium** : elle n'existe pas sous RHEL 9 (refus de Red Hat). Le chiffrement des secrets du connecteur passe donc en AES‑256‑GCM via OpenSSL. Les secrets chiffrés par les versions ≤ 1.5 restent lisibles là où sodium est présent, et sont réécrits au nouveau format au prochain enregistrement ;
+    - **MySQL local** : l'application s'y connecte par le socket Unix, sans trafic TCP ;
+    - **En-têtes HTTP** : l'application envoie ses propres en-têtes de sécurité (CSP stricte, `X-Frame-Options: DENY`, HSTS). nginx ne les duplique plus ; il ne les pose que sur les fichiers statiques. Les images déposées sont servies avec `CSP: sandbox`, comme avec le serveur intégré ;
+    - **Contenu du RPM** : `lang/` est embarqué ; `mysql/` (instance macOS), `scripts/` et les sauvegardes locales sont exclus. Les dépendances inutilisées `php-intl` et `php-gd` sont retirées. La version vient de `APP_VERSION` ;
+    - **Fuseau horaire** : choisi par `--timezone`, par défaut celui du système (Europe/Paris si le système est en UTC) ;
+    - **Sauvegardes** : les fichiers de session (jetons de connexion actifs) n'y figurent plus ;
+    - **Vérification** : pas de machine RHEL 9 disponible. Le RPM a été construit sur le vrai code, puis son contenu installé à ses emplacements réels, sur une pile équivalente : MySQL 8.0, nginx, PHP‑FPM 8.3 sans sodium, HTTPS. `systemctl` et `timedatectl` y étaient simulés. `thalesevents-setup` s'y exécute jusqu'au bout ; les 84 tests fonctionnels passent à travers nginx ; la sauvegarde et la restauration ont été vérifiées. **Restent à valider sur un vrai RHEL 9** : SELinux en mode enforcing, firewalld, les services systemd réels et l'installation des dépendances par `dnf`.
 
 ## 4. Modèle de données
 
@@ -91,7 +110,7 @@ event_allowed_emails(event_id, email)
 invitations(id, event_id, email, first_sent_at, last_sent_at, send_count)
 registrations(id, event_id, first_name, last_name, unit, email, status[pending|confirmed],
               created_at, confirmed_at)        UNIQUE(event_id, email)
-settings(name, value)                          configuration du connecteur Exchange
+settings(name, value)                          configuration du connecteur Exchange (secrets en AES-256-GCM)
 mail_log(id, event_id, recipient, subject, kind, status, error, created_at)
 rate_limits(id, bucket, created_at)                 limitation de débit (connexion, inscriptions)
 ```
@@ -102,3 +121,4 @@ rate_limits(id, bucket, created_at)                 limitation de débit (connex
 - Pièce jointe iCalendar (.ics) dans les mails de confirmation.
 - Authentification SSO (SAML / Entra ID) pour les comptes internes.
 - Désinscription en libre‑service par lien personnel.
+- Vérification de signature GPG de l'archive MySQL téléchargée par `install-macos.sh`.

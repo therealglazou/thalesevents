@@ -20,7 +20,7 @@ if ($mode === 'check') {
     if (PHP_VERSION_ID < 80100) {
         $errors[] = 'PHP 8.1 ou supérieur est requis (version actuelle : ' . PHP_VERSION . ').';
     }
-    foreach (['pdo_mysql', 'mbstring', 'dom', 'sodium', 'openssl', 'json', 'session', 'fileinfo'] as $ext) {
+    foreach (['pdo_mysql', 'mbstring', 'dom', 'openssl', 'json', 'session', 'fileinfo'] as $ext) {
         if (!extension_loaded($ext)) {
             $errors[] = "Extension PHP manquante : $ext";
         }

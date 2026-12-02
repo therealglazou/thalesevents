@@ -46,7 +46,7 @@ PHP 8.1+ · MySQL 5.7+ / MariaDB 10.4+ · no external dependencies (no Composer,
 ## Installation
 
 Requirements:
-- PHP ≥ 8.1 with the `pdo_mysql`, `mbstring`, `dom`/`xml`, `sodium`, `openssl` and `curl` extensions;
+- PHP ≥ 8.1 with the `pdo_mysql`, `mbstring`, `dom`/`xml`, `openssl` and `curl` extensions;
 - on Linux, a reachable MySQL server.
 
 The scripts **never** require sudo: everything stays inside the product directory.
@@ -107,7 +107,18 @@ The macOS script installs and runs a private MySQL instance in `mysql/`, without
 - **Lifecycle**: `start`, `stop`, `restart` and `autostart` control MySQL together with the application, and `backup` writes a compressed dump to `storage/backups/`.
 - To use an existing MySQL server instead, run `TE_MYSQL=external ./install-macos.sh`; the MySQL questions are then asked.
 
-### Production
+### Production on Red Hat Enterprise Linux 9
+
+`packaging/rhel9/` builds an RPM and an installation bundle for RHEL 9. The bundle installs nginx, PHP-FPM ≥ 8.1 and MySQL 8, and configures TLS, SELinux, the firewall and nightly backups. With `--offline`, it embeds every dependency for servers without Internet access.
+
+```
+packaging/rhel9/build-rpm.sh            # builds dist/thalesevents-<version>-1.el9.noarch.rpm and a bundle
+sudo ./install-rhel9.sh --url https://events.example.com --cert fullchain.pem --key privkey.pem
+```
+
+See `packaging/rhel9/README.md` (in French) for details.
+
+### Other production setups
 
 The built-in `php -S` server runs with several worker processes (`TE_WORKERS`, 8 by default). Put an HTTPS reverse proxy in front of it and use the public `https://…` URL as the base URL.
 
@@ -160,5 +171,6 @@ templates/                                      views (back office, public pages
 storage/                                        logs, sessions, emails (log mode), backups
 mysql/                                          (macOS) private MySQL instance: binaries, data, logs
 docs/                                           analysis, security notes, screenshots
+packaging/rhel9/                                RPM packaging for Red Hat Enterprise Linux 9 (nginx, PHP-FPM, MySQL)
 tests/e2e.php                                   end-to-end test suite
 ```

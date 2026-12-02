@@ -1,0 +1,14 @@
+/var/log/thalesevents/*.log {
+    weekly
+    rotate 12
+    missingok
+    notifempty
+    compress
+    delaycompress
+    su thalesevents thalesevents
+    create 0640 thalesevents thalesevents
+    sharedscripts
+    postrotate
+        /bin/kill -USR1 "$(cat /run/php-fpm/php-fpm.pid 2>/dev/null)" 2>/dev/null || true
+    endscript
+}

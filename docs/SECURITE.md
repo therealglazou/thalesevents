@@ -43,7 +43,7 @@ Ce document prépare l'étude de cybersécurité prévue à chaque version. Il l
 
 ## Secrets
 - `config/config.php` (identifiants MySQL, `app_secret`) est créé avec les droits 0600.
-- Les secrets du connecteur Exchange sont chiffrés en base avec libsodium (`secretbox`), avec une clé dérivée de `app_secret`.
+- Les secrets du connecteur Exchange sont chiffrés en base en AES-256-GCM (OpenSSL, chiffrement authentifié), avec une clé dérivée de `app_secret`. L'extension sodium n'est plus utilisée, car elle est absente de RHEL 9 ; les secrets chiffrés par les versions ≤ 1.5 restent lisibles là où sodium est disponible.
 - La vérification TLS est activée par défaut pour les connexions EWS, Graph et SMTP.
 
 ## Instance MySQL gérée (macOS)
@@ -51,6 +51,14 @@ Ce document prépare l'étude de cybersécurité prévue à chaque version. Il l
 - Les mots de passe root et applicatif sont aléatoires (160 bits). Ils sont stockés dans `mysql/root.cnf` et `config/config.php` (0600), et les répertoires `mysql/` sont en 0700.
 - Le compte applicatif n'a de droits que sur la base `thalesevents`. Le compte anonyme et la base `test` sont supprimés, et `local_infile` est désactivé.
 - L'archive MySQL téléchargée est vérifiée par somme MD5 avant extraction. Le MD5 suffit contre une archive corrompue, pas contre une falsification délibérée : l'audit pourra exiger une vérification de signature GPG.
+
+## Déploiement serveur RHEL 9 (`packaging/rhel9/`)
+- PHP s'exécute sous un compte système dédié (`thalesevents`), sans shell. Le code appartient à root et PHP ne peut pas le modifier : seuls `public/uploads` et `storage` sont inscriptibles.
+- MySQL n'est pas exposé au réseau (127.0.0.1) et l'application s'y connecte par le socket Unix. Le compte applicatif est limité à sa base ; le mot de passe root est aléatoire (`/root/.my.cnf`, 0600) ; les secrets sont en 0640/0600.
+- SELinux en mode enforcing est pris en charge : contextes `httpd_sys_content_t` sur le code et `httpd_sys_rw_content_t` sur les dossiers inscriptibles. `httpd_can_network_connect` est activé, car le connecteur Exchange en a besoin.
+- nginx n'accepte que TLS 1.2 et 1.3, redirige HTTP vers HTTPS et masque sa version (`server_tokens off`, `expose_php off`). Les en-têtes de sécurité viennent de l'application, sans doublon. Les fichiers déposés sont servis avec `CSP: sandbox`, et tout script ou fichier caché y est refusé. `router.php`, les fichiers SQL, les journaux et les `.eml` sont inaccessibles.
+- Les sauvegardes quotidiennes (0600, root) excluent les fichiers de session. Copiez-les vers un stockage externe chiffré.
+- L'audit devra vérifier sur un vrai RHEL 9 le comportement de SELinux en mode enforcing (`ausearch -m avc`) : il n'a pas pu être testé.
 
 ## Points d'attention pour l'audit
 1. Le serveur `php -S` est imposé par l'exigence « sans sudo ». En production, il est recommandé de placer un reverse proxy TLS devant (nginx, Apache ou équilibreur d'entreprise) et d'écouter sur `127.0.0.1`.

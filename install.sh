@@ -4,7 +4,7 @@ set -euo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/scripts/lib.sh"
 
 php_install_hint() {
-  echo "Installez PHP ≥ 8.1 avec les extensions pdo_mysql, mbstring, xml, curl, sodium (paquets php-cli php-mysql php-mbstring php-xml php-curl), demandez-le à votre administrateur système, ou indiquez un binaire PHP via PHP_BIN=/chemin/vers/php $0"
+  echo "Installez PHP ≥ 8.1 avec les extensions pdo_mysql, mbstring, xml, curl, openssl (paquets php-cli php-mysql php-mbstring php-xml php-curl), demandez-le à votre administrateur système, ou indiquez un binaire PHP via PHP_BIN=/chemin/vers/php $0"
 }
 
 # Démarrage automatique au redémarrage de la machine via la crontab de l'utilisateur (sans sudo)

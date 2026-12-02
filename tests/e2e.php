@@ -3,6 +3,7 @@ declare(strict_types=1);
 /**
  * Test de bout en bout de ThalesEvents (instance fraîchement installée, connecteur en mode « journal »).
  * Usage : php tests/e2e.php http://localhost:8080
+ *         TE_INSECURE=1 php tests/e2e.php https://hote-de-test   (certificat auto-signé)
  */
 $base = rtrim($argv[1] ?? 'http://localhost:8080', '/');
 $pass = 0;
@@ -25,6 +26,10 @@ final class Client
         $ch = curl_init(str_starts_with($path, 'http') ? $path : $this->base . $path);
         $opts = [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEJAR => $this->jar, CURLOPT_COOKIEFILE => $this->jar,
                  CURLOPT_HEADER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_CUSTOMREQUEST => $method, CURLOPT_PROXY => ''];
+        if (getenv('TE_INSECURE')) { // certificat auto-signé (instance de test)
+            $opts[CURLOPT_SSL_VERIFYPEER] = false;
+            $opts[CURLOPT_SSL_VERIFYHOST] = 0;
+        }
         if ($method === 'POST') {
             $opts[CURLOPT_POSTFIELDS] = $multipart ? $data : http_build_query($data);
         }
@@ -237,7 +242,7 @@ $bob->get('/events?period=past');
 check('Choix « Passés » : évènements terminés seulement', str_contains($bob->body, 'Colloque Archivé') && !str_contains($bob->body, 'Journée Innovation') && !str_contains($bob->body, 'Forum En Cours'));
 $admin->get('/events?scope=all&period=past');
 check('Administrateur : choix combinés « Tous » + « Passés »', str_contains($admin->body, 'Colloque Archivé') && !str_contains($admin->body, 'Journée Innovation')
-    && str_contains($admin->body, 'scope=mine&amp;period=past') && str_contains($admin->body, 'href="http://localhost:8080/events?scope=all"'));
+    && str_contains($admin->body, 'scope=mine&amp;period=past') && str_contains($admin->body, 'href="' . $base . '/events?scope=all"'));
 $admin->get('/events');
 check('Administrateur : actifs par défaut', str_contains($admin->body, 'Journée Innovation') && !str_contains($admin->body, 'Colloque Archivé'));
 

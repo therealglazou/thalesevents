@@ -1,0 +1,13 @@
+# =============================================================================
+#  ThalesEvents — réglages MySQL 8 (installé par le paquet thalesevents)
+#  MySQL n'écoute que sur la boucle locale : il n'est pas exposé au réseau.
+#  L'application s'y connecte par le socket Unix /var/lib/mysql/mysql.sock.
+# =============================================================================
+[mysqld]
+bind-address              = 127.0.0.1
+mysqlx-bind-address       = 127.0.0.1
+character-set-server      = utf8mb4
+collation-server          = utf8mb4_unicode_ci
+max_allowed_packet        = 64M
+local_infile              = 0
+skip-name-resolve         = 1

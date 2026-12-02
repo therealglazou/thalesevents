@@ -1,0 +1,85 @@
+#!/bin/bash
+# =============================================================================
+#  thalesevents-backup — sauvegarde / restauration de ThalesEvents
+#
+#  thalesevents-backup                 sauvegarde (base MySQL + fichiers déposés
+#                                      + configuration), purge au-delà de N jours
+#  thalesevents-backup --list          liste les sauvegardes disponibles
+#  thalesevents-backup --restore HORODATAGE   (ex. 20261202-023015)
+#
+#  Lancée chaque nuit par thalesevents-backup.timer.
+# =============================================================================
+set -Eeuo pipefail
+umask 077
+
+APP_DIR=/opt/thalesevents
+ETC_DIR=/etc/thalesevents
+DB_CNF=$ETC_DIR/db.cnf
+# shellcheck source=/dev/null
+. /usr/lib/thalesevents/build.env
+# shellcheck source=/dev/null
+. "$ETC_DIR/thalesevents.env"
+DIR=${TE_BACKUP_DIR:-/var/lib/thalesevents/backups}
+KEEP=${TE_BACKUP_KEEP_DAYS:-14}
+# Jamais sauvegardés : sessions (jetons de connexion actifs) et marqueur de schéma
+EXCLUDES=(--exclude='storage/sessions/sess_*' --exclude='storage/schema-version' --exclude='*.pid')
+
+die() { echo "thalesevents-backup: $*" >&2; exit 1; }
+[[ $EUID -eq 0 ]] || die "à lancer en root."
+mkdir -p "$DIR"
+
+file_items() {
+  local d items=()
+  for d in $TE_WRITABLE_DIRS; do [[ -d $APP_DIR/$d ]] && items+=("$d"); done
+  [[ -f $APP_DIR/$TE_CONFIG_REL ]] && items+=("$TE_CONFIG_REL")
+  printf '%s\n' "${items[@]}"
+}
+
+case "${1:-}" in
+  --list)
+    find "$DIR" -maxdepth 1 -name 'db-*.sql.gz' -printf '%f\n' | sed -n 's/^db-\(.*\)\.sql\.gz$/\1/p' | sort
+    ;;
+
+  --restore)
+    ts=${2:-}; [[ -n $ts ]] || die "horodatage requis (voir --list)."
+    [[ $ts =~ ^[0-9]{8}-[0-9]{6}$ ]] || die "horodatage invalide : $ts"
+    [[ -f $DIR/db-$ts.sql.gz ]] || die "sauvegarde introuvable : $DIR/db-$ts.sql.gz"
+    read -r -p "Restaurer la sauvegarde $ts ? Les données actuelles seront remplacées. [oui/NON] " a
+    [[ $a == oui ]] || die "abandon."
+    "$0"   # sauvegarde de sécurité de l'état actuel
+    systemctl stop nginx.service
+    trap 'systemctl start nginx.service' EXIT
+    gunzip -c "$DIR/db-$ts.sql.gz" | mysql --defaults-file="$DB_CNF" "$TE_DB_NAME"
+    if [[ -f $DIR/files-$ts.tar.gz ]]; then
+      while IFS= read -r d; do
+        [[ -d $APP_DIR/$d ]] && find "$APP_DIR/$d" -mindepth 1 -type f -not -name '.htaccess' -not -name '.gitkeep' -delete
+      done < <(file_items | grep -vxF "$TE_CONFIG_REL" || true)
+      tar -C "$APP_DIR" -xzf "$DIR/files-$ts.tar.gz"
+      for d in $TE_WRITABLE_DIRS; do chown -R thalesevents:thalesevents "$APP_DIR/$d"; done
+      if [[ -f $APP_DIR/$TE_CONFIG_REL ]]; then
+        chown root:thalesevents "$APP_DIR/$TE_CONFIG_REL"; chmod 0640 "$APP_DIR/$TE_CONFIG_REL"
+      fi
+      if command -v restorecon >/dev/null; then restorecon -RF "$APP_DIR"; fi
+    fi
+    systemctl try-restart php-fpm.service || true
+    echo "Restauration $ts terminée."
+    ;;
+
+  "")
+    ts=$(date +%Y%m%d-%H%M%S)
+    mysqldump --defaults-file="$DB_CNF" --single-transaction --quick --no-tablespaces \
+      --triggers --hex-blob --default-character-set=utf8mb4 "$TE_DB_NAME" \
+      | gzip -9 > "$DIR/db-$ts.sql.gz.part"
+    mv "$DIR/db-$ts.sql.gz.part" "$DIR/db-$ts.sql.gz"
+    mapfile -t items < <(file_items)
+    if [[ ${#items[@]} -gt 0 ]]; then
+      tar -C "$APP_DIR" "${EXCLUDES[@]}" -czf "$DIR/files-$ts.tar.gz.part" "${items[@]}"
+      mv "$DIR/files-$ts.tar.gz.part" "$DIR/files-$ts.tar.gz"
+    fi
+    tar -C / -czf "$DIR/etc-$ts.tar.gz" etc/thalesevents
+    find "$DIR" -maxdepth 1 -type f -name '*-[0-9]*-[0-9]*.*' -mtime +"$KEEP" -delete
+    echo "Sauvegarde $ts : $(du -ch "$DIR"/*-"$ts".* | tail -n1 | cut -f1) dans $DIR"
+    ;;
+
+  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac
