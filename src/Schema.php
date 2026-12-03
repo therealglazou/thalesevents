@@ -25,5 +25,20 @@ final class Schema
         foreach (array_filter(array_map('trim', explode(';', $sql))) as $stmt) {
             $pdo->exec($stmt);
         }
+        // Colonnes ajoutées après la création initiale des tables (CREATE TABLE IF NOT EXISTS ne les crée pas)
+        foreach (self::ADDED_COLUMNS as [$table, $column, $definition]) {
+            $exists = $pdo->prepare('SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?');
+            $exists->execute([$table, $column]);
+            if ((int) $exists->fetchColumn() === 0) {
+                $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$column` $definition");
+            }
+        }
     }
+
+    /** Colonnes apparues dans une version ultérieure : [table, colonne, définition SQL]. */
+    private const ADDED_COLUMNS = [
+        ['events', 'banner_image', 'VARCHAR(255) NULL AFTER authority_en'], // 1.7.0
+        // 1.7.0 : les évènements existants gardent leur titre dans le bandeau (les nouveaux : case décochée par défaut)
+        ['events', 'banner_title', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER banner_image'],
+    ];
 }

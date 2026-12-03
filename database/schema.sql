@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS events (
   validation_mode       ENUM('none','creator') NOT NULL DEFAULT 'none',
   capacity              INT UNSIGNED NULL,
   registration_deadline DATETIME NOT NULL,
+  banner_image          VARCHAR(255) NULL,
+  banner_title          TINYINT(1) NOT NULL DEFAULT 0,
   public_token          CHAR(24) NOT NULL,
   is_published          TINYINT(1) NOT NULL DEFAULT 0,
   created_by            INT UNSIGNED NULL,
@@ -127,4 +129,29 @@ CREATE TABLE IF NOT EXISTS account_requests (
   ip            VARCHAR(45) NULL,
   created_at    DATETIME NOT NULL,
   UNIQUE KEY uq_account_requests_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Onglets d'informations d'un évènement (16 au maximum), bilingues, dans l'ordre choisi par le Créateur.
+CREATE TABLE IF NOT EXISTS event_sections (
+  id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  event_id   INT UNSIGNED NOT NULL,
+  position   SMALLINT UNSIGNED NOT NULL,
+  title_fr   VARCHAR(120) NOT NULL,
+  title_en   VARCHAR(120) NOT NULL DEFAULT '',
+  body_fr    MEDIUMTEXT NULL,
+  body_en    MEDIUMTEXT NULL,
+  KEY idx_sections_event (event_id, position),
+  CONSTRAINT fk_sections_event FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Textes riches sauvegardés par chaque utilisateur pour être réutilisés (menu ⇄ des zones de texte riche).
+CREATE TABLE IF NOT EXISTS rich_snippets (
+  id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id    INT UNSIGNED NOT NULL,
+  name       VARCHAR(100) NOT NULL,
+  html       MEDIUMTEXT NOT NULL,
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL,
+  UNIQUE KEY uq_snippet_name (user_id, name),
+  CONSTRAINT fk_snippets_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -7,8 +7,28 @@
     copied: EN ? 'Copied ✓' : 'Copié ✓',
     linkPrompt: EN ? 'Link address (https://… or mailto:…)' : 'Adresse du lien (https://… ou mailto:…)',
     uploadFailed: EN ? 'The image upload failed.' : "Le téléversement de l'image a échoué.",
-    oneDate: EN ? 'An event must have at least one date.' : 'Un évènement doit avoir au moins une date.'
+    oneDate: EN ? 'An event must have at least one date.' : 'Un évènement doit avoir au moins une date.',
+    requestFailed: EN ? 'The request failed. Reload the page and try again.' : 'La requête a échoué. Rechargez la page et réessayez.',
+    loading: EN ? 'Loading…' : 'Chargement…',
+    snippetsTitle: EN ? 'Saved texts' : 'Textes sauvegardés',
+    snippetSave: EN ? 'Save this text to my account…' : 'Sauvegarder ce texte dans mon compte…',
+    snippetImport: EN ? 'Insert at the cursor:' : "Importer au point d'insertion :",
+    snippetNone: EN ? 'No saved text yet.' : 'Aucun texte sauvegardé pour le moment.',
+    snippetInsert: EN ? 'Insert this text at the cursor' : "Insérer ce texte au point d'insertion",
+    snippetDelete: EN ? 'Delete this saved text' : 'Supprimer ce texte sauvegardé',
+    snippetDeleteConfirm: EN ? 'Delete the saved text “%s”?' : 'Supprimer le texte sauvegardé « %s » ?',
+    snippetEmpty: EN ? 'This text area is empty: there is nothing to save.' : "La zone de texte est vide : il n'y a rien à sauvegarder.",
+    snippetName: EN ? 'Name of the saved text (an existing name is replaced):' : 'Nom du texte sauvegardé (un nom existant est remplacé) :',
+    close: EN ? 'Close' : 'Fermer',
+    cancel: EN ? 'Cancel' : 'Annuler',
+    mapTitle: EN ? 'Insert a Google Maps map' : 'Insérer une carte Google Maps',
+    mapAddress: EN ? 'Address of the place' : 'Adresse du lieu',
+    mapHint: EN ? 'A small map of the place is inserted at the cursor, with a button that opens Google Maps in a new tab.' : "Une petite carte du lieu est insérée au point d'insertion, avec un bouton qui ouvre Google Maps dans un nouvel onglet.",
+    mapInsert: EN ? 'Insert the map' : 'Insérer la carte',
+    mapLoading: EN ? 'Fetching the map…' : 'Récupération de la carte…',
+    sectionDelete: EN ? 'Delete this information tab, in both languages?' : "Supprimer cet onglet d'informations, dans les deux langues ?"
   };
+  document.documentElement.classList.add('js');
   var csrf = function () {
     var el = document.querySelector('input[name="_csrf"]');
     return el ? el.value : '';
@@ -83,8 +103,34 @@
     });
   });
 
-  /* Éditeur de texte riche */
-  document.querySelectorAll('[data-editor]').forEach(function (wrap) {
+  /* Éditeur de texte riche — initialisé aussi pour les onglets d'informations ajoutés à la volée */
+  var snippetsUrl = document.body.getAttribute('data-snippets-url');
+  var postForm = function (url, data) {
+    var fd = new FormData();
+    Object.keys(data).forEach(function (k) { fd.append(k, data[k]); });
+    fd.append('_csrf', csrf());
+    return fetch(url, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf() } })
+      .then(function (r) { return r.json().catch(function () { return { error: T.requestFailed }; }); });
+  };
+  var getJson = function (url) {
+    return fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json().catch(function () { return { error: T.requestFailed }; }); });
+  };
+  var openMenu = null;
+  var closeMenu = function () {
+    if (!openMenu) { return; }
+    openMenu.menu.remove();
+    openMenu.toggle.setAttribute('aria-expanded', 'false');
+    openMenu = null;
+  };
+  document.addEventListener('mousedown', function (e) {
+    if (openMenu && !openMenu.menu.contains(e.target) && e.target !== openMenu.toggle) { closeMenu(); }
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeMenu(); } });
+
+  var initEditor = function (wrap) {
+    if (wrap.dataset.ready === '1') { return; }
+    wrap.dataset.ready = '1';
     var area = wrap.querySelector('.editor__area');
     var source = wrap.querySelector('.editor__source');
     var file = wrap.querySelector('[data-editor-file]');
@@ -120,10 +166,18 @@
     };
     var restoreSel = function () {
       area.focus();
-      if (savedRange) { var s = window.getSelection(); s.removeAllRanges(); s.addRange(savedRange); }
+      var s = window.getSelection();
+      s.removeAllRanges();
+      if (savedRange) { s.addRange(savedRange); return; }
+      // Aucun point d'insertion mémorisé : fin de la zone
+      var r = document.createRange();
+      r.selectNodeContents(area);
+      r.collapse(false);
+      s.addRange(r);
     };
     area.addEventListener('keyup', saveSel);
     area.addEventListener('mouseup', saveSel);
+    area.addEventListener('blur', saveSel);
 
     wrap.querySelectorAll('[data-cmd]').forEach(function (btn) {
       btn.addEventListener('mousedown', function (e) { e.preventDefault(); });
@@ -138,6 +192,11 @@
         } else if (cmd === 'image') {
           file.click();
           return;
+        } else if (cmd === 'map') {
+          // Langue du texte de la carte : celle de la zone (champ *_en) sinon celle de l'interface
+          var mapLang = /_en\]?$/.test(source.name) ? 'en' : (/_fr\]?$/.test(source.name) ? 'fr' : (EN ? 'en' : 'fr'));
+          openMapDialog(mapLang, function (html) { restoreSel(); document.execCommand('insertHTML', false, html); sync(); saveSel(); });
+          return;
         } else {
           area.focus();
           document.execCommand(cmd, false, btn.getAttribute('data-arg') ? '<' + btn.getAttribute('data-arg') + '>' : null);
@@ -148,19 +207,420 @@
 
     file.addEventListener('change', function () {
       if (!file.files.length) { return; }
-      var fd = new FormData();
-      fd.append('image', file.files[0]);
-      fd.append('_csrf', csrf());
-      fetch(document.body.getAttribute('data-upload-url'), { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf() } })
-        .then(function (r) { return r.json(); })
-        .then(function (j) {
-          if (j.error) { window.alert(j.error); return; }
-          restoreSel();
-          document.execCommand('insertImage', false, j.url);
-          sync();
-        })
-        .catch(function () { window.alert(T.uploadFailed); })
-        .finally(function () { file.value = ''; });
+      uploadImage(file.files[0]).then(function (j) {
+        if (!j) { return; }
+        restoreSel();
+        document.execCommand('insertImage', false, j.url);
+        sync();
+      }).finally(function () { file.value = ''; });
+    });
+
+    /* Menu ⇄ : sauvegarder le texte de la zone dans son compte, ou importer un texte sauvegardé */
+    var toggle = wrap.querySelector('[data-snippets-toggle]');
+    if (!toggle || !snippetsUrl) { return; }
+    toggle.addEventListener('mousedown', function (e) { e.preventDefault(); saveSel(); });
+    toggle.addEventListener('click', function () {
+      if (openMenu && openMenu.toggle === toggle) { closeMenu(); return; }
+      closeMenu();
+      var menu = document.createElement('div');
+      menu.className = 'snippets';
+      menu.setAttribute('role', 'menu');
+      var status = document.createElement('p');
+      status.className = 'snippets__status';
+      status.setAttribute('role', 'status');
+      var say = function (msg, isError) { status.textContent = msg || ''; status.classList.toggle('is-error', !!isError); };
+
+      var head = document.createElement('p');
+      head.className = 'snippets__head';
+      head.textContent = T.snippetsTitle;
+      var saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'snippets__save';
+      saveBtn.setAttribute('role', 'menuitem');
+      saveBtn.textContent = T.snippetSave;
+      var listTitle = document.createElement('p');
+      listTitle.className = 'snippets__subhead';
+      listTitle.textContent = T.snippetImport;
+      var list = document.createElement('ul');
+      list.className = 'snippets__list';
+      menu.append(head, saveBtn, listTitle, list, status);
+      wrap.querySelector('.editor__toolbar').appendChild(menu);
+      toggle.setAttribute('aria-expanded', 'true');
+      openMenu = { menu: menu, toggle: toggle };
+
+      var render = function () {
+        list.innerHTML = '<li class="snippets__empty">' + T.loading + '</li>';
+        getJson(snippetsUrl).then(function (j) {
+          list.innerHTML = '';
+          if (j.error) { say(j.error, true); return; }
+          if (!j.snippets.length) {
+            var li0 = document.createElement('li');
+            li0.className = 'snippets__empty';
+            li0.textContent = T.snippetNone;
+            list.appendChild(li0);
+            return;
+          }
+          j.snippets.forEach(function (sn) {
+            var li = document.createElement('li');
+            li.className = 'snippets__item';
+            var use = document.createElement('button');
+            use.type = 'button';
+            use.className = 'snippets__use';
+            use.setAttribute('role', 'menuitem');
+            use.title = T.snippetInsert;
+            var nm = document.createElement('span');
+            nm.textContent = sn.name;
+            var dt = document.createElement('small');
+            dt.textContent = sn.updated;
+            use.append(nm, dt);
+            use.addEventListener('mousedown', function (e) { e.preventDefault(); });
+            use.addEventListener('click', function () {
+              getJson(snippetsUrl + '/' + sn.id).then(function (r) {
+                if (r.error) { say(r.error, true); return; }
+                closeMenu();
+                restoreSel();
+                document.execCommand('insertHTML', false, r.html);
+                sync();
+                saveSel();
+              });
+            });
+            var del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'snippets__delete';
+            del.textContent = '✕';
+            del.title = T.snippetDelete;
+            del.setAttribute('aria-label', T.snippetDelete + ' : ' + sn.name);
+            del.addEventListener('click', function () {
+              if (!window.confirm(T.snippetDeleteConfirm.replace('%s', sn.name))) { return; }
+              postForm(snippetsUrl + '/' + sn.id + '/delete', {}).then(function (r) { say(r.error || r.message, !!r.error); render(); });
+            });
+            li.append(use, del);
+            list.appendChild(li);
+          });
+        });
+      };
+      saveBtn.addEventListener('click', function () {
+        sync();
+        var text = area.textContent.replace(/\s+/g, ' ').trim();
+        if (!text && !area.querySelector('img')) { say(T.snippetEmpty, true); return; }
+        var name = window.prompt(T.snippetName, text.slice(0, 50));
+        if (name === null || !name.trim()) { return; }
+        postForm(snippetsUrl, { name: name.trim(), html: area.innerHTML }).then(function (r) {
+          say(r.error || r.message, !!r.error);
+          if (!r.error) { render(); }
+        });
+      });
+      render();
+    });
+  };
+
+  /* Carte Google Maps : fenêtre de saisie de l'adresse, puis insertion d'une carte statique et d'un bouton-lien */
+  var mapsUrl = document.body.getAttribute('data-maps-url');
+  var mapDialog = null;
+  var openMapDialog = function (lang, insert) {
+    if (!mapsUrl) { return; }
+    if (!mapDialog) {
+      mapDialog = document.createElement('dialog');
+      mapDialog.className = 'mapdlg';
+      mapDialog.setAttribute('aria-labelledby', 'mapdlg-title');
+      mapDialog.innerHTML = '<form method="dialog" class="mapdlg__form">' +
+        '<button type="button" class="about__close" data-close aria-label="' + T.close + '" title="' + T.close + '">✕</button>' +
+        '<h2 id="mapdlg-title">' + T.mapTitle + '</h2>' +
+        '<label class="field"><span>' + T.mapAddress + '</span><input name="address" maxlength="200" autocomplete="street-address" required></label>' +
+        '<p class="hint">' + T.mapHint + '</p><p class="mapdlg__status" role="status"></p>' +
+        '<div class="mapdlg__actions"><button type="button" class="btn btn--ghost" data-close>' + T.cancel + '</button>' +
+        '<button type="submit" class="btn btn--primary">' + T.mapInsert + '</button></div></form>';
+      document.body.appendChild(mapDialog);
+      mapDialog.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', function () { mapDialog.close(); }); });
+    }
+    var form = mapDialog.querySelector('form');
+    var input = form.querySelector('input');
+    var status = mapDialog.querySelector('.mapdlg__status');
+    var submit = form.querySelector('[type=submit]');
+    status.textContent = ''; status.classList.remove('is-error'); submit.disabled = false;
+    form.onsubmit = function (ev) {
+      ev.preventDefault();
+      var address = input.value.replace(/\s+/g, ' ').trim();
+      if (!address) { input.focus(); return; }
+      submit.disabled = true;
+      status.classList.remove('is-error');
+      status.textContent = T.mapLoading;
+      postForm(mapsUrl, { address: address, lang: lang }).then(function (r) {
+        submit.disabled = false;
+        if (!r.link) { status.classList.add('is-error'); status.textContent = r.error || T.requestFailed; return; }
+        // Construction par le DOM : l'adresse saisie n'est jamais interprétée comme du HTML
+        var box = document.createElement('div');
+        box.className = 'te-map';
+        if (r.url) {
+          var img = document.createElement('img');
+          img.className = 'te-map__img';
+          img.src = r.url;
+          img.alt = (lang === 'en' ? 'Map: ' : 'Plan : ') + address;
+          img.width = 640; img.height = 320;
+          box.appendChild(img);
+        }
+        var p = document.createElement('p');
+        var a = document.createElement('a');
+        a.className = 'te-map__btn';
+        a.href = r.link;
+        a.title = address;
+        a.textContent = lang === 'en' ? 'Open in Google Maps' : 'Ouvrir dans Google Maps';
+        p.appendChild(a);
+        box.appendChild(p);
+        mapDialog.close();
+        insert(box.outerHTML + '<p><br></p>');
+        if (r.warning || r.error) { window.alert(r.warning || r.error); }
+      });
+    };
+    mapDialog.showModal();
+    input.value = '';
+    input.focus();
+  };
+
+  var uploadImage = function (fileObj) {
+    var fd = new FormData();
+    fd.append('image', fileObj);
+    fd.append('_csrf', csrf());
+    return fetch(document.body.getAttribute('data-upload-url'), { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf() } })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.error) { window.alert(j.error); return null; }
+        return j;
+      })
+      .catch(function () { window.alert(T.uploadFailed); return null; });
+  };
+
+  document.querySelectorAll('[data-editor]').forEach(initEditor);
+
+  /* Images de fond (bandeau de la page d'inscription, aperçu) : la CSP interdit les styles en ligne */
+  var applyBg = function (el, src) {
+    el.style.backgroundImage = src ? 'url("' + String(src).replace(/["\\\n]/g, '') + '")' : '';
+  };
+  document.querySelectorAll('[data-bg]').forEach(function (el) { applyBg(el, el.getAttribute('data-bg')); });
+
+  /* Bandeau de la page d'inscription : il garde les proportions de son image (affichée en « contain »),
+     donc se retaille avec la fenêtre (dimensions fournies par le serveur, sinon lues au chargement) */
+  document.querySelectorAll('[data-bg-fit]').forEach(function (el) {
+    var fit = function (w, h) { if (w > 0 && h > 0) { el.style.aspectRatio = w + ' / ' + h; } };
+    var known = (el.getAttribute('data-bg-size') || '').split(' ').map(Number);
+    if (known.length === 2 && known[0] > 0 && known[1] > 0) { fit(known[0], known[1]); return; }
+    var img = new Image();
+    img.onload = function () { fit(img.naturalWidth, img.naturalHeight); };
+    img.src = el.getAttribute('data-bg');
+  });
+
+  /* Image de bandeau de l'évènement */
+  document.querySelectorAll('[data-banner]').forEach(function (box) {
+    var value = box.querySelector('[data-banner-value]');
+    var preview = box.querySelector('[data-banner-preview]');
+    var empty = box.querySelector('.banner__empty');
+    var fileIn = box.querySelector('[data-banner-file]');
+    var removeBtn = box.querySelector('[data-banner-remove]');
+    var set = function (url) {
+      value.value = url || '';
+      applyBg(preview, url);
+      empty.hidden = !!url;
+      removeBtn.hidden = !url;
+    };
+    box.querySelector('[data-banner-choose]').addEventListener('click', function () { fileIn.click(); });
+    fileIn.addEventListener('change', function () {
+      if (!fileIn.files.length) { return; }
+      uploadImage(fileIn.files[0]).then(function (j) { if (j) { set(j.url); } }).finally(function () { fileIn.value = ''; });
+    });
+    removeBtn.addEventListener('click', function () { set(''); });
+  });
+
+  /* Onglets d'informations : deux listes (français / anglais) toujours synchronisées */
+  document.querySelectorAll('[data-event-form]').forEach(function (form) {
+    var boxes = form.querySelectorAll('[data-sections]');
+    if (!boxes.length) { return; }
+    var MAX = 16;
+    var listOf = function (lang) { return form.querySelector('[data-sections][data-lang="' + lang + '"] [data-sections-list]'); };
+    var items = function (lang) { return Array.prototype.slice.call(listOf(lang).children); };
+    var keys = function (lang) { return items(lang).map(function (li) { return li.getAttribute('data-section'); }); };
+    var langs = ['fr', 'en'];
+    var refresh = function () {
+      var n = items('fr').length;
+      form.querySelectorAll('[data-sections-count]').forEach(function (c) { c.textContent = n + ' / ' + MAX; });
+      form.querySelectorAll('[data-section-add]').forEach(function (b) { b.disabled = n >= MAX; });
+    };
+    var labelOf = function (key) {
+      var titleIn = function (lang) {
+        var li = listOf(lang).querySelector('[data-section="' + key + '"]');
+        return li ? li.querySelector('[data-section-title]').value.trim() : '';
+      };
+      var fr = titleIn('fr'), en = titleIn('en');
+      langs.forEach(function (lang) {
+        var li = listOf(lang).querySelector('[data-section="' + key + '"]');
+        if (!li) { return; }
+        var lbl = li.querySelector('[data-section-label]');
+        lbl.textContent = (lang === 'en' ? (en || fr) : fr) || lbl.getAttribute('data-empty');
+      });
+    };
+    // Recopie l'ordre d'une liste dans l'autre (l'ordre envoyé au serveur est celui de la liste française)
+    var mirrorFrom = function (lang) {
+      var order = keys(lang);
+      langs.forEach(function (other) {
+        if (other === lang) { return; }
+        var list = listOf(other);
+        order.forEach(function (k) {
+          var li = list.querySelector('[data-section="' + k + '"]');
+          if (li) { list.appendChild(li); }
+        });
+      });
+    };
+    var setOneOpen = function (li, open) {
+      li.querySelector('.section__body').hidden = !open;
+      li.classList.toggle('is-open', open);
+      li.querySelector('[data-section-handle]').setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    // Accordéon : un seul onglet d'informations ouvert à la fois (le même dans les deux langues)
+    var setOpen = function (li, open) {
+      var key = li.getAttribute('data-section');
+      langs.forEach(function (l) {
+        items(l).forEach(function (x) { setOneOpen(x, open && x.getAttribute('data-section') === key); });
+      });
+    };
+
+    var wire = function (li) {
+      var key = li.getAttribute('data-section');
+      var lang = li.closest('[data-sections]').getAttribute('data-lang');
+      var head = li.querySelector('[data-section-handle]');
+      li.querySelectorAll('[data-editor]').forEach(initEditor);
+      li.querySelector('[data-section-title]').addEventListener('input', function () { labelOf(key); });
+
+      li.querySelector('[data-section-delete]').addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (!window.confirm(T.sectionDelete)) { return; }
+        langs.forEach(function (l) {
+          var x = listOf(l).querySelector('[data-section="' + key + '"]');
+          if (x) { x.remove(); }
+        });
+        refresh();
+      });
+
+      // Clic simple : ouvrir / fermer (accordéon). Appui long : déplacer dans la liste.
+      var timer = null, dragging = false, suppressClick = false, startY = 0, startX = 0;
+      head.addEventListener('click', function (e) {
+        if (e.target.closest('[data-section-delete]')) { return; }
+        if (suppressClick) { suppressClick = false; return; }
+        setOpen(li, li.querySelector('.section__body').hidden);
+      });
+      head.addEventListener('keydown', function (e) {
+        if (e.target !== head) { return; }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(li, li.querySelector('.section__body').hidden); }
+        // Déplacement au clavier : Alt + flèche haut / bas
+        if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+          e.preventDefault();
+          var sib = e.key === 'ArrowUp' ? li.previousElementSibling : li.nextElementSibling;
+          if (sib) { li.parentNode.insertBefore(li, e.key === 'ArrowUp' ? sib : sib.nextElementSibling); mirrorFrom(lang); head.focus(); }
+        }
+      });
+      // Les écouteurs de déplacement sont posés sur le document : déplacer l'élément dans la liste
+      // ferait perdre la capture du pointeur.
+      var onMove = function (e) {
+        if (timer && (Math.abs(e.clientX - startX) > 8 || Math.abs(e.clientY - startY) > 8)) { clearTimeout(timer); timer = null; end(); return; }
+        if (!dragging) { return; }
+        e.preventDefault();
+        var list = li.parentNode;
+        var others = Array.prototype.slice.call(list.children).filter(function (x) { return x !== li; });
+        var before = null;
+        for (var i = 0; i < others.length; i++) {
+          var r = others[i].getBoundingClientRect();
+          if (e.clientY < r.top + r.height / 2) { before = others[i]; break; }
+        }
+        if (before !== li.nextElementSibling) { list.insertBefore(li, before); }
+      };
+      var end = function () {
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', end);
+        document.removeEventListener('pointercancel', end);
+        if (timer) { clearTimeout(timer); timer = null; }
+        if (!dragging) { return; }
+        dragging = false;
+        suppressClick = true;
+        setTimeout(function () { suppressClick = false; }, 0);
+        li.classList.remove('is-dragging');
+        li.parentNode.classList.remove('is-sorting');
+        document.body.classList.remove('is-sorting');
+        mirrorFrom(lang);
+      };
+      head.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0 || e.target.closest('[data-section-delete]')) { return; }
+        startX = e.clientX; startY = e.clientY;
+        document.addEventListener('pointermove', onMove, { passive: false });
+        document.addEventListener('pointerup', end);
+        document.addEventListener('pointercancel', end);
+        timer = setTimeout(function () {
+          timer = null;
+          dragging = true;
+          li.classList.add('is-dragging');
+          li.parentNode.classList.add('is-sorting');
+          document.body.classList.add('is-sorting');
+        }, 400);
+      });
+      head.addEventListener('contextmenu', function (e) { if (dragging || timer) { e.preventDefault(); } });
+    };
+
+    langs.forEach(function (lang) { items(lang).forEach(wire); });
+    form.querySelectorAll('[data-section-add]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (items('fr').length >= MAX) { return; }
+        var lang = btn.closest('[data-sections]').getAttribute('data-lang');
+        var key = 'n' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+        var created = null;
+        langs.forEach(function (l) {
+          var tpl = document.getElementById('section-template-' + l);
+          var holder = document.createElement('ol');
+          holder.innerHTML = tpl.innerHTML.replace(/__KEY__/g, key);
+          var li = holder.firstElementChild;
+          listOf(l).appendChild(li);
+          wire(li);
+          if (l === lang) { created = li; }
+        });
+        refresh();
+        setOpen(created, true);
+        created.querySelector('[data-section-title]').focus();
+      });
+    });
+    // Erreur sur les onglets : on ouvre le premier sans titre français (ou, à défaut, le premier)
+    if (form.querySelector('.sections.has-error') && items('fr').length) {
+      var bad = items('fr').filter(function (li) { return !li.querySelector('[data-section-title]').value.trim(); })[0];
+      setOpen(bad || items('fr')[0], true);
+    }
+    refresh();
+  });
+
+  /* Fenêtre « À propos » (pied de page du back-office) : la touche Échap la ferme nativement */
+  var about = document.querySelector('[data-about]');
+  if (about && typeof about.showModal === 'function') {
+    document.querySelectorAll('[data-about-open]').forEach(function (b) {
+      b.addEventListener('click', function () { about.showModal(); });
+    });
+    about.querySelector('[data-about-close]').addEventListener('click', function () { about.close(); });
+  } else {
+    document.querySelectorAll('[data-about-open]').forEach(function (b) { b.hidden = true; });
+  }
+
+  /* Onglets de la page d'inscription publique */
+  document.querySelectorAll('[data-pubtabs]').forEach(function (box) {
+    var tabs = Array.prototype.slice.call(box.querySelectorAll('[role=tab]'));
+    var select = function (tab, focus) {
+      tabs.forEach(function (t) {
+        var on = t === tab;
+        t.classList.toggle('is-active', on);
+        t.setAttribute('aria-selected', on ? 'true' : 'false');
+        t.tabIndex = on ? 0 : -1;
+        document.getElementById(t.getAttribute('aria-controls')).classList.toggle('is-active', on);
+      });
+      if (focus) { tab.focus(); }
+    };
+    tabs.forEach(function (t, i) {
+      t.addEventListener('click', function () { select(t, false); });
+      t.addEventListener('keydown', function (e) {
+        var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (d) { e.preventDefault(); select(tabs[(i + d + tabs.length) % tabs.length], true); }
+      });
     });
   });
 

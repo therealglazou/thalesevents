@@ -25,6 +25,7 @@ final class PublicController
             'e'      => $e,
             'lang'   => $lang,
             'dates'  => EventRepo::dates((int) $e['id']),
+            'sections' => EventRepo::sections((int) $e['id']),
             'old'    => [],
             'error'  => null,
         ], 'layout_public');

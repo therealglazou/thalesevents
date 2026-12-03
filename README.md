@@ -26,7 +26,12 @@ PHP 8.1+ · MySQL 5.7+ / MariaDB 10.4+ · no external dependencies (no Composer,
   - French and English content (English is optional), rich-text descriptions with images and links;
   - one or more dates, an optional location and inviting authority, and a registration deadline;
   - open or restricted invitations, with or without approval by a Creator;
-  - several Creators per event.
+  - several Creators per event;
+  - an optional **banner image**, used as the background of the title banner on the registration page, and an **Include the event title in the banner** option (unchecked by default: the title then appears just below the banner);
+  - up to 16 **information tabs** (title and rich text, in French and English). Creators add them in both languages at once, reorder them by long-press and drag, and edit them in an accordion. They appear as tabs on the registration page, after the description.
+- **Add to calendar**: the registration page has an **Add to my calendar** button next to the dates, which downloads an iCalendar (.ics) file with the whole event.
+- **Google Maps in rich texts**: a red map-marker button in every rich-text toolbar asks for an address and inserts a small static map plus an **Open in Google Maps** button. The server fetches the map with a Maps Static API key set by an Administrator (Administration › Google Maps), so the key stays private.
+- **Saved rich texts**: every rich-text area has a **⇄** menu to save its whole content, with its formatting, to your account, and to insert a saved text at the cursor later.
 - **Event lists**:
   - an **Active / Past** selector shows one list at a time, active events by default;
   - Administrators can also switch between **All / Mine**;
@@ -42,6 +47,7 @@ PHP 8.1+ · MySQL 5.7+ / MariaDB 10.4+ · no external dependencies (no Composer,
   - CSV export;
   - a list of invitees who have not responded.
 - **Bilingual interface**: every page shows an **FR | EN** language switch at the top.
+- **Product logo and About box**: a dedicated logo (a checked calendar page) is used as the browser favicon, with a dark-theme variant. The footer of every administration page has an **About** link that opens a centered dialog with the logo, the copyright and the author; it closes with its × button or the Escape key.
 
 ## Installation
 
@@ -149,7 +155,7 @@ Emails to invitees always use the event's language.
 
 ## Tests
 
-`php tests/e2e.php http://localhost:8080` runs 84 end-to-end checks. It needs a **fresh** instance with the connector in "Local log" mode.
+`php tests/e2e.php http://localhost:8080` runs 132 end-to-end checks (the Google Maps fetch is checked against a local stand-in when `TE_FAKE_MAPS=1`). It needs a **fresh** instance with the connector in "Local log" mode.
 
 ## Documentation
 

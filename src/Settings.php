@@ -4,7 +4,7 @@ declare(strict_types=1);
 /** Paramètres applicatifs en base. Les secrets sont chiffrés (AES-256-GCM, clé dérivée de app_secret). */
 final class Settings
 {
-    private const SECRET_KEYS = ['mail.smtp_password', 'mail.ews_password', 'mail.graph_client_secret'];
+    private const SECRET_KEYS = ['mail.smtp_password', 'mail.ews_password', 'mail.graph_client_secret', 'maps.api_key'];
     private static ?array $cache = null;
 
     public static function all(): array

@@ -14,7 +14,7 @@ Depuis la racine du code ThalesEvents :
 ```bash
 packaging/rhel9/build-rpm.sh                 # RPM + bundle en ligne
 packaging/rhel9/build-rpm.sh --offline       # + bundle hors ligne (toutes dépendances)
-packaging/rhel9/build-rpm.sh -v 1.6.0 -r 2   # version / release explicites
+packaging/rhel9/build-rpm.sh -v 1.7.4 -r 2   # version / release explicites
 ```
 
 Le script a besoin de `rpmbuild` (`dnf install rpm-build`), ou à défaut de podman ou docker :
@@ -53,7 +53,7 @@ poste de travail (`install.sh`, `install-macos.sh`, `scripts/`), l'instance MySQ
 ## 2. Installer
 
 ```bash
-tar xzf thalesevents-1.6.0-rhel9.tar.gz && cd thalesevents-1.6.0-rhel9
+tar xzf thalesevents-1.7.4-rhel9.tar.gz && cd thalesevents-1.7.4-rhel9
 sudo ./install-rhel9.sh --url https://evenements.example.com \
      --cert /chemin/fullchain.pem --key /chemin/privkey.pem
 ```
@@ -106,7 +106,7 @@ certificat. Le mot de passe MySQL et la clé `app_secret` existants sont alors r
 thalesevents-backup                       # sauvegarde immédiate
 thalesevents-backup --list                # sauvegardes disponibles
 thalesevents-backup --restore 20261202-023015
-dnf upgrade ./thalesevents-1.6.1-1.el9.noarch.rpm   # mise à jour (données et config conservées)
+dnf upgrade ./thalesevents-1.7.5-1.el9.noarch.rpm   # mise à jour (données et config conservées)
 dnf remove thalesevents                   # désinstallation (base MySQL et sauvegardes conservées)
 systemctl status php-fpm nginx mysqld thalesevents-backup.timer
 ```
@@ -114,7 +114,7 @@ systemctl status php-fpm nginx mysqld thalesevents-backup.timer
 Après une mise à jour du RPM, le schéma de la base est complété automatiquement au premier
 accès à l'application. Il n'y a pas de script de migration à lancer.
 
-## 5. Compatibilité avec le code de ThalesEvents (vérifiée sur la version 1.6.0)
+## 5. Compatibilité avec le code de ThalesEvents (vérifiée sur la version 1.7.0)
 
 1. **Format de configuration** : `thalesevents-setup` écrit exactement le format lu par
    `src/Config.php` et écrit par `bin/install.php` :

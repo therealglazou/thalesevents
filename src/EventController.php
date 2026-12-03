@@ -32,14 +32,14 @@ final class EventController
             'title_fr' => '', 'title_en' => '', 'description_fr' => '', 'description_en' => '',
             'location_fr' => '', 'location_en' => '', 'authority_fr' => '', 'authority_en' => '',
             'invitation_type' => 'open', 'validation_mode' => 'none', 'capacity' => null,
-            'registration_deadline' => '', 'is_published' => 0,
+            'registration_deadline' => '', 'is_published' => 0, 'banner_image' => null, 'banner_title' => 0,
         ];
     }
 
     public static function createForm(): void
     {
         Auth::requireLogin();
-        render('events/form', ['e' => self::blank(), 'dates' => [['event_date' => '', 'start_time' => '09:00', 'end_time' => '12:00']], 'allowed' => '', 'errors' => []]);
+        render('events/form', ['e' => self::blank(), 'dates' => [['event_date' => '', 'start_time' => '09:00', 'end_time' => '12:00']], 'allowed' => '', 'sections' => [], 'errors' => []]);
     }
 
     /** Lit et valide le formulaire d'évènement. Retourne [données, dates, adresses autorisées, erreurs]. */
@@ -133,7 +133,83 @@ final class EventController
         if ($d['invitation_type'] === 'restricted' && $badAllowed) {
             $errors['allowed_emails'] = __('Adresses invalides : %s', implode(', ', array_slice($badAllowed, 0, 5)));
         }
-        return [$d, $dates, $allowed, $allowedText, $errors];
+
+        // Image de bandeau : uniquement une image déposée dans l'application (uploads/AAAA/MM/…)
+        $d['banner_image'] = self::readBanner(post('banner_image'));
+        if ($d['banner_image'] === false) {
+            $errors['banner_image'] = __("L'image de bandeau est invalide : choisissez de nouveau une image.");
+            $d['banner_image'] = null;
+        }
+        $d['banner_title'] = post('banner_title') === '1' ? 1 : 0;
+
+        [$sections, $sectionError] = self::readSections();
+        if ($sectionError) {
+            $errors['sections'] = $sectionError;
+        }
+        return [$d, $dates, $allowed, $allowedText, $errors, $sections];
+    }
+
+    /** Chemin relatif d'une image déposée (null si aucune, false si invalide). */
+    private static function readBanner(string $value): string|null|false
+    {
+        if ($value === '') {
+            return null;
+        }
+        $base = Config::baseUrl() . '/';
+        if (str_starts_with($value, $base)) {
+            $value = substr($value, strlen($base));
+        }
+        $value = ltrim($value, '/');
+        if (!preg_match('#^uploads/\d{4}/\d{2}/[a-f0-9]{32}\.(?:png|jpg|gif|webp)$#', $value) || !is_file(APP_ROOT . '/public/' . $value)) {
+            return false;
+        }
+        return $value;
+    }
+
+    /**
+     * Onglets d'informations envoyés par le formulaire : sections_order[] donne l'ordre,
+     * sections[clé][title_fr|title_en|body_fr|body_en] le contenu. Retourne [onglets, erreur].
+     */
+    private static function readSections(): array
+    {
+        $order = array_values(array_filter((array) ($_POST['sections_order'] ?? []), static fn($k) => is_string($k) && preg_match('/^[a-z0-9]{1,24}$/', $k)));
+        $raw = is_array($_POST['sections'] ?? null) ? $_POST['sections'] : [];
+        $sections = [];
+        $error = null;
+        foreach (array_unique($order) as $key) {
+            $in = is_array($raw[$key] ?? null) ? $raw[$key] : [];
+            $sec = ['key' => $key];
+            foreach (['fr', 'en'] as $l) {
+                $sec["title_$l"] = trim(str_replace(["\r", "\n"], ' ', is_string($in["title_$l"] ?? null) ? $in["title_$l"] : ''));
+                $sec["body_$l"] = HtmlSanitizer::clean(is_string($in["body_$l"] ?? null) ? $in["body_$l"] : '');
+            }
+            // Onglet ajouté puis laissé entièrement vide : ignoré
+            if ($sec['title_fr'] === '' && $sec['title_en'] === '' && $sec['body_fr'] === '' && $sec['body_en'] === '') {
+                continue;
+            }
+            $n = count($sections) + 1;
+            if ($sec['title_fr'] === '') {
+                $error ??= __("L'onglet d'informations n° %d doit avoir un titre en français.", $n);
+            }
+            if (mb_strlen($sec['title_fr']) > 120 || mb_strlen($sec['title_en']) > 120) {
+                $error ??= __("Le titre de l'onglet d'informations n° %d est limité à 120 caractères.", $n);
+            }
+            $sections[] = $sec;
+        }
+        if (count($sections) > EventRepo::MAX_SECTIONS) {
+            $error = __('%d onglets d\'informations au maximum.', EventRepo::MAX_SECTIONS);
+            $sections = array_slice($sections, 0, EventRepo::MAX_SECTIONS);
+        }
+        return [$sections, $error];
+    }
+
+    /** Onglets enregistrés, au format attendu par le formulaire. */
+    private static function formSections(int $eventId): array
+    {
+        return array_map(static fn($s) => [
+            'key' => 's' . $s['id'], 'title_fr' => $s['title_fr'], 'title_en' => $s['title_en'],
+            'body_fr' => (string) $s['body_fr'], 'body_en' => (string) $s['body_en'],
+        ], EventRepo::sections($eventId));
     }
 
     private static function saveDates(int $eventId, array $dates): void
@@ -156,12 +232,12 @@ final class EventController
     public static function create(): void
     {
         $u = Auth::requireLogin();
-        [$d, $dates, $allowed, $allowedText, $errors] = self::readForm(null);
+        [$d, $dates, $allowed, $allowedText, $errors, $sections] = self::readForm(null);
         if ($errors) {
-            render('events/form', ['e' => $d + self::blank(), 'dates' => $dates, 'allowed' => $allowedText, 'errors' => $errors]);
+            render('events/form', ['e' => $d + self::blank(), 'dates' => $dates, 'allowed' => $allowedText, 'sections' => $sections, 'errors' => $errors]);
             return;
         }
-        $id = Db::tx(static function () use ($d, $dates, $allowed, $u) {
+        $id = Db::tx(static function () use ($d, $dates, $allowed, $sections, $u) {
             $cols = array_keys($d);
             $id = Db::insert(
                 'INSERT INTO events (' . implode(',', $cols) . ', public_token, created_by, created_at) VALUES (' . str_repeat('?,', count($cols)) . '?,?,?)',
@@ -170,6 +246,7 @@ final class EventController
             Db::exec('INSERT INTO event_creators (event_id, user_id, added_at) VALUES (?,?,?)', [$id, $u['id'], now()]);
             self::saveDates($id, $dates);
             self::saveAllowed($id, $d['invitation_type'], $allowed);
+            EventRepo::saveSections($id, $sections);
             return $id;
         });
         flash('success', __('Évènement créé. Mettez-le en ligne pour pouvoir envoyer les invitations.'));
@@ -210,6 +287,7 @@ final class EventController
             'tab'           => $tab,
             'dates'         => array_map(static fn($d) => ['event_date' => $d['event_date'], 'start_time' => substr($d['start_time'], 0, 5), 'end_time' => substr($d['end_time'], 0, 5)], $dates),
             'allowed'       => $allowed,
+            'sections'      => self::formSections((int) $e['id']),
             'creators'      => $creators,
             'candidates'    => $candidates,
             'registrations' => EventRepo::registrations((int) $e['id']),
@@ -222,17 +300,18 @@ final class EventController
     public static function update(string $id): void
     {
         $e = self::load($id);
-        [$d, $dates, $allowed, $allowedText, $errors] = self::readForm($e);
+        [$d, $dates, $allowed, $allowedText, $errors, $sections] = self::readForm($e);
         if ($errors) {
             flash('error', __('Le formulaire contient des erreurs.'));
-            self::show($id, ['tab' => 'details', 'formE' => $d + $e, 'formDates' => $dates, 'formAllowed' => $allowedText, 'errors' => $errors]);
+            self::show($id, ['tab' => 'details', 'formE' => $d + $e, 'formDates' => $dates, 'formAllowed' => $allowedText, 'formSections' => $sections, 'errors' => $errors]);
             return;
         }
-        Db::tx(static function () use ($d, $dates, $allowed, $e) {
+        Db::tx(static function () use ($d, $dates, $allowed, $sections, $e) {
             $set = implode(', ', array_map(static fn($c) => "$c = ?", array_keys($d)));
             Db::exec("UPDATE events SET $set, updated_at = ? WHERE id = ?", [...array_values($d), now(), $e['id']]);
             self::saveDates((int) $e['id'], $dates);
             self::saveAllowed((int) $e['id'], $d['invitation_type'], $allowed);
+            EventRepo::saveSections((int) $e['id'], $sections);
         });
         flash('success', __('Évènement enregistré.'));
         redirect('events/' . $e['id']);

@@ -69,7 +69,7 @@ $mailOld = $mailOld ?? ['subject' => '', 'body' => '', 'emails' => '', 'groups' 
 <?php if ($tab === 'details'): ?>
 <section class="card">
   <?= View::partial('events/_form', [
-      'e' => $formE ?? $e, 'dates' => $formDates ?? $dates, 'allowed' => $formAllowed ?? $allowed, 'errors' => $errors,
+      'e' => $formE ?? $e, 'dates' => $formDates ?? $dates, 'allowed' => $formAllowed ?? $allowed, 'sections' => $formSections ?? $sections, 'errors' => $errors,
       'action' => $base, 'submit' => __('Enregistrer les modifications'), 'cancel' => null]) ?>
 </section>
 <section class="card card--danger">

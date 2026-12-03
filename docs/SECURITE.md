@@ -41,6 +41,16 @@ Ce document prépare l'étude de cybersécurité prévue à chaque version. Il l
 - Les fichiers d'adresses sont limités à 2 Mo et traités comme du texte.
 - Le routeur du serveur intégré ne sert en direct que des extensions statiques sous `assets/` et `uploads/`.
 
+## Nouveautés 1.7.0
+- **Image de bandeau** : le serveur n'enregistre qu'un chemin relatif `uploads/AAAA/MM/<32 hex>.<ext>` pointant vers une image réellement déposée ; toute autre valeur (URL externe, `../`, autre fichier) est refusée. L'URL n'est insérée qu'en attribut échappé (`data-bg`) et appliquée par le script, sans style en ligne (CSP inchangée).
+- **Textes sauvegardés** (`/snippets`) : API JSON réservée aux comptes connectés (401 sinon), protégée par le jeton CSRF ; chaque requête est restreinte à `user_id` = utilisateur connecté (lecture, remplacement et suppression d'un texte d'autrui impossibles : 404). HTML filtré par `HtmlSanitizer` à la sauvegarde **et** à l'import ; 200 textes et 1 Mo maximum par texte.
+- **Onglets d'informations** : titres échappés, textes filtrés par `HtmlSanitizer`, 16 onglets maximum contrôlés côté serveur ; clés de formulaire validées (`[a-z0-9]{1,24}`).
+
+## Nouveautés 1.7.4
+- **Fichier ICS** : servi uniquement pour un évènement en ligne ; valeurs échappées selon la RFC 5545.
+- **Cartes Google Maps** : clé API chiffrée en base (AES-256-GCM, comme les secrets Exchange), jamais réaffichée ni envoyée au navigateur ; appel sortant uniquement vers l'adresse fixe de la Maps Static API, sans redirection, réponse limitée à 5 Mo et vérifiée comme image avant enregistrement ; 60 cartes par heure et par compte ; l'adresse saisie est insérée par le DOM (jamais comme HTML) ; le filtre HTML n'autorise que les classes `te-map`, `te-map__img`, `te-map__btn`.
+- **Connexion** : correction d'une erreur 500 aléatoire sur adresse inconnue (caractère nul dans l'empreinte factice).
+
 ## Secrets
 - `config/config.php` (identifiants MySQL, `app_secret`) est créé avec les droits 0600.
 - Les secrets du connecteur Exchange sont chiffrés en base en AES-256-GCM (OpenSSL, chiffrement authentifié), avec une clé dérivée de `app_secret`. L'extension sodium n'est plus utilisée, car elle est absente de RHEL 9 ; les secrets chiffrés par les versions ≤ 1.5 restent lisibles là où sodium est disponible.

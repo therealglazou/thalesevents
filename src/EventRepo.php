@@ -63,6 +63,42 @@ final class EventRepo
         return Db::all('SELECT * FROM event_dates WHERE event_id = ? ORDER BY event_date, start_time', [$eventId]);
     }
 
+    /** Onglets d'informations d'un évènement, dans l'ordre choisi par ses Créateurs. */
+    public static function sections(int $eventId): array
+    {
+        return Db::all('SELECT * FROM event_sections WHERE event_id = ? ORDER BY position, id', [$eventId]);
+    }
+
+    public const MAX_SECTIONS = 16;
+
+    public static function saveSections(int $eventId, array $sections): void
+    {
+        Db::exec('DELETE FROM event_sections WHERE event_id = ?', [$eventId]);
+        foreach (array_values($sections) as $i => $sec) {
+            Db::exec('INSERT INTO event_sections (event_id, position, title_fr, title_en, body_fr, body_en) VALUES (?,?,?,?,?,?)',
+                [$eventId, $i + 1, $sec['title_fr'], $sec['title_en'], $sec['body_fr'], $sec['body_en']]);
+        }
+    }
+
+    /** Adresse publique de l'image de bandeau, ou null. */
+    public static function bannerUrl(array $e): ?string
+    {
+        $p = (string) ($e['banner_image'] ?? '');
+        return $p !== '' ? url($p) : null;
+    }
+
+    /** Dimensions intrinsèques [largeur, hauteur] de l'image de bandeau, ou null si inconnues. */
+    public static function bannerSize(array $e): ?array
+    {
+        $p = (string) ($e['banner_image'] ?? '');
+        $file = $p !== '' ? dirname(__DIR__) . '/public/' . $p : '';
+        if ($file === '' || !is_file($file)) {
+            return null;
+        }
+        $size = @getimagesize($file);
+        return $size && $size[0] > 0 && $size[1] > 0 ? [(int) $size[0], (int) $size[1]] : null;
+    }
+
     public static function creators(int $eventId): array
     {
         return Db::all('SELECT u.id, u.email, u.first_name, u.last_name, u.role FROM event_creators ec JOIN users u ON u.id = ec.user_id WHERE ec.event_id = ? ORDER BY u.last_name, u.first_name', [$eventId]);

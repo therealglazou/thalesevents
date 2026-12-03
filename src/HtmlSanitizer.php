@@ -15,6 +15,8 @@ final class HtmlSanitizer
         'a' => ['href', 'title'],
         'img' => ['src', 'alt', 'width', 'height'],
     ];
+    /** Classes autorisées (carte Google Maps insérée par l'éditeur) ; toute autre classe est retirée. */
+    private const CLASSES = ['te-map', 'te-map__img', 'te-map__btn'];
     private const DROP_WITH_CONTENT = ['script', 'style', 'iframe', 'object', 'embed', 'noscript', 'template', 'svg', 'math', 'form', 'textarea', 'select', 'button', 'head', 'title', 'meta', 'link'];
 
     public static function clean(?string $html): string
@@ -74,6 +76,13 @@ final class HtmlSanitizer
             $allowed = self::TAGS[$tag];
             foreach (iterator_to_array($child->attributes) as $attr) {
                 $name = strtolower($attr->name);
+                if ($name === 'class' && in_array($tag, ['div', 'p', 'a', 'img'], true)) {
+                    $keep = array_values(array_intersect(preg_split('/\s+/', trim($attr->value)) ?: [], self::CLASSES));
+                    if ($keep) {
+                        $child->setAttribute('class', implode(' ', $keep));
+                        continue;
+                    }
+                }
                 if (!in_array($name, $allowed, true)) {
                     $child->removeAttribute($attr->name);
                 }

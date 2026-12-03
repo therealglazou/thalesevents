@@ -1,6 +1,6 @@
 # ThalesEvents - Spécification fonctionnelle
 
-*Version 1.6 — 2 décembre 2026. Ce document reprend la spécification initiale et y intègre les évolutions décidées depuis.*
+*Version 1.7.4 — 3 décembre 2026. Ce document reprend la spécification initiale et y intègre les évolutions décidées depuis.*
 
 Le produit est un outil, disponible en SaaS, de création et de gestion d'évènements de type séminaire ou webinar.
 
@@ -24,6 +24,10 @@ Les deux scripts de poste de travail (Linux et macOS) fonctionnent sans droits �
 
 En termes de présentation, le site Web correspondant est très lisible, intuitif et conforme au mieux aux fontes, couleurs et présentations de www.thalesgroup.com. Le bandeau de chaque page affiche le logo Thales.
 
+Le produit a son propre logo : une page de calendrier cochée, en bleu nuit et turquoise. Il sert d'icône du site dans les onglets du navigateur (favicon), dans une version simplifiée lisible à 16 pixels qui s'éclaircit automatiquement lorsque le navigateur est en thème sombre.
+
+Le bas de chaque page d'administration (pages accessibles après connexion) comporte, à droite, un lien « À propos » (« About » en anglais). Il ouvre une fenêtre centrée dans la page présentant, centrés, le logo du produit en 64 × 64 pixels, la mention « © Thales 2026 - Tous droits réservés » puis la mention « Auteur : Daniel Glazman », dans la langue de l'interface. Un bouton en forme de croix, en haut à droite de la fenêtre, la ferme ; la touche Échap la ferme également.
+
 ## Langues de l'interface
 
 L'interface complète du produit est disponible en français et en anglais : pages des comptes, des évènements et du connecteur, connexion, page d'inscription publique et pages d'erreur.
@@ -41,6 +45,8 @@ Chaque compte est une adresse mail, nom, prénom, mot de passe. Le mot de passe 
 Le service, lors de son premier lancement, demande à l'usager un premier compte Administrateur.
 
 Un Administrateur peut créer de nouveaux Administrateurs et des Créateurs. Il peut également éditer et même supprimer leurs comptes. Un Administrateur ne peut ni supprimer son propre compte ni retirer ses propres droits d'Administrateur. Les évènements d'un compte supprimé restent accessibles aux Administrateurs et à leurs autres Créateurs.
+
+Un Administrateur configure également la clé d'accès Google Maps utilisée pour les cartes insérées dans les textes riches (voir la section Évènements). Cette clé reste secrète : elle n'est jamais affichée ni transmise aux visiteurs.
 
 ### Demande de création de compte
 
@@ -90,6 +96,8 @@ Un Séminaire est donc nécessairement limité par la capacité maximale en plac
 Tout évènement dispose des caractéristiques suivantes :
 
 - un titre
+- une image de bandeau optionnelle qui sera utilisée en arrière-plan du bandeau de titre de la page d'inscription à l'évènement ; dans la vue de création ou de modification de l'évènement, un aperçu de l'image choisie est affiché, et l'image peut être remplacée ou retirée
+- une case à cocher « Inclure le titre de l'évènement dans la bannière », non cochée par défaut, qui détermine l'emplacement du titre sur la page d'inscription (voir la section Inscription)
 - une description multi-lignes optionnelle complète, en texte riche et pouvant contenir images et liens
 - une ou plusieurs dates avec pour chaque date un horaire de début et de fin
 - un lieu de l'évènement optionnel
@@ -138,6 +146,16 @@ Une fois mis en ligne, la mise en ligne de l'évènement peut être annulée par
 
 Un Créateur peut supprimer définitivement un évènement, avec ses inscriptions et son historique d'invitations.
 
+De plus, la vue Détails doit permettre, pour toute zone de texte riche éditable, à un Créateur (et donc à un Administrateur également) de sauvegarder dans son compte le texte riche complet avec son style pour un usage ultérieur. Pour cela, chaque zone de texte riche comportera un petit menu matérialisé par le caractère « doubles flèches opposées » (⇄) qui permettra d'importer un texte riche sauvegardé au point d'insertion ou de sauvegarder la totalité du texte riche présent dans la zone pour le créateur.
+
+Chaque zone de texte riche comporte également, dans sa barre d'outils, un bouton dont l'icône est le marqueur rouge de Google Maps. Il ouvre une fenêtre demandant l'adresse d'un lieu, puis insère au point d'insertion une petite carte statique Google Maps du lieu, suivie d'un bouton « Ouvrir dans Google Maps » (« Open in Google Maps » dans une zone anglaise) qui ouvre Google Maps sur cette adresse dans un nouvel onglet. Si aucune clé Google Maps n'est configurée, seul ce bouton est inséré et l'utilisateur en est averti.
+
+Enfin, la vue Détails doit contenir, dans sa partie Contenu, une liste de zones de texte riche additionnelles, jusqu'à 16 zones au choix du Créateur. Un bouton « Ajouter un onglet d'informations » sera inclus. L'ajout d'une telle zone dans une langue l'ajoutera donc automatiquement dans l'autre langue. La liste présentera le titre de chaque zone.
+
+Un Créateur doit pouvoir changer l'ordre de ces zones, par clic long/déplacement/déposer dans la liste. Une zone additionnelle doit également pouvoir être supprimée. Un clic simple sur un élément de la liste ouvrira l'élément, en mode accordéon, pour y éditer son titre et le texte riche associé. Une seule zone additionnelle peut être ouverte en édition à la fois : ouvrir une zone referme celle qui était ouverte, et la même zone est ouverte dans les deux langues. La zone d'édition bénéficiera du menu import/sauvegarde décrit ci-dessus.
+
+Le texte riche de chacune de ces zones sera repris sur la page d'inscription de l'évènement sous forme d'onglet dont le titre sera le titre de la zone. La description de l'évènement constitue alors le premier onglet, intitulé « Présentation » (« Overview » en anglais) ; un onglet dont le titre ou le texte anglais n'est pas renseigné reprend le contenu français sur la page anglaise.
+
 ## Gestion des inscriptions
 
 La vue d'un évènement par un Créateur permet également de lister toutes les inscriptions, qu'elles doivent être validées ou pas.
@@ -152,6 +170,12 @@ La vue d'un évènement permet également de visualiser la liste des personnes a
 ## Inscription
 
 Comme précisé plus haut, chaque personne invitée reçoit un lien vers un URL unique correspondant à l'évènement. Cette page présente, en français et anglais avec un bouton permettant de changer de langue, toutes les informations concernant l'évènement ainsi que, le cas échéant, le nombre de places restantes. S'il ne reste plus de place disponible, il n'est pas possible de s'inscrire. Il n'est pas non plus possible de s'inscrire après la date limite d'inscription, ni, pour une invitation restreinte, avec une adresse qui ne figure pas dans la liste des invités. Si l'évènement n'est pas ou plus en ligne, la page indique qu'il n'est pas disponible.
+
+À côté des dates, un bouton « Ajouter à mon calendrier » (« Add to my calendar ») télécharge un fichier au format iCalendar (.ics) qui ajoute l'évènement complet à l'agenda du visiteur : une entrée par date avec ses horaires, le titre, le lieu, la description, l'autorité invitante, le contenu des onglets d'informations et le lien vers la page d'inscription, dans la langue de la page.
+
+Lorsqu'une image de bandeau est définie pour l'évènement, elle est affichée sans voile et sans répétition en arrière-plan du bandeau de titre de cette page, mise à l'échelle pour tenir entière dans le bandeau. Le bandeau adopte les proportions de l'image : il se retaille avec elle lorsque la largeur de la fenêtre du navigateur change, de sorte que l'image n'est jamais tronquée. Lorsque le titre est inclus dans le bandeau et qu'il demande plus de hauteur que l'image (fenêtre étroite), le bandeau s'agrandit pour le contenir.
+
+Si la case « Inclure le titre de l'évènement dans la bannière » est cochée, la mention de l'autorité invitante, le titre de l'évènement et les descripteurs encadrés qui le suivent (type, format, langue) sont affichés dans le bandeau ; le titre et les descripteurs y sont centrés lorsqu'une image de bandeau est définie. Si la case n'est pas cochée, le bandeau ne contient que son fond (image ou fond bleu) : la mention de l'autorité invitante, le titre et les descripteurs s'affichent dans le cadre situé juste sous le bandeau, avant les dates.
 
 Si l'évènement est en inscription sans validation, l'envoi du formulaire répond une confirmation d'inscription. Un mail de confirmation est également envoyé à la personne inscrite.
 Si l'évènement est en "validation par un Créateur", l'envoi du formulaire confirme que la demande d'inscription a été envoyée et sera prochainement traitée. Un mail d'accusé de réception est également envoyé au demandeur.

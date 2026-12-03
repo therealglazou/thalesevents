@@ -45,6 +45,23 @@ $dateRow = static function (array $d = ['event_date' => '', 'start_time' => '09:
 
   <section class="formsection">
     <h2 class="formsection__title"><span>2</span> <?= e(__('Contenu (français, et anglais optionnel)')) ?></h2>
+    <?php $banner = (string) ($e['banner_image'] ?? ''); ?>
+    <div class="field banner<?= $cls('banner_image') ?>" data-banner>
+      <span class="field__label"><?= e(__('Image de bandeau (optionnelle)')) ?></span>
+      <div class="banner__preview" data-banner-preview<?= $banner !== '' ? ' data-bg="' . e(url($banner)) . '"' : '' ?>>
+        <span class="banner__empty"<?= $banner !== '' ? ' hidden' : '' ?>><?= e(__("Aucune image : le bandeau de titre de la page d'inscription garde son fond bleu.")) ?></span>
+      </div>
+      <input type="hidden" name="banner_image" value="<?= e($banner) ?>" data-banner-value>
+      <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden data-banner-file>
+      <div class="banner__actions">
+        <button type="button" class="btn btn--secondary btn--sm" data-banner-choose><?= e(__('Choisir une image…')) ?></button>
+        <button type="button" class="btn btn--ghost btn--sm" data-banner-remove<?= $banner === '' ? ' hidden' : '' ?>><?= e(__("Retirer l'image")) ?></button>
+      </div>
+      <p class="hint hint--after"><?= e(__("Utilisée en fond du bandeau de titre de la page d'inscription. Format paysage conseillé (au moins 1600 × 400 pixels) ; PNG, JPEG, GIF ou WebP, 5 Mo maximum.")) ?></p>
+      <?= $err('banner_image') ?>
+      <label class="check banner__title"><input type="checkbox" name="banner_title" value="1"<?= !empty($e['banner_title']) ? ' checked' : '' ?>> <?= e(__("Inclure le titre de l'évènement dans la bannière")) ?></label>
+      <p class="hint"><?= e(__("Case décochée : le titre, ses étiquettes et l'autorité invitante s'affichent sous la bannière, en tête du cadre des dates.")) ?></p>
+    </div>
     <div class="langtabs" data-langtabs>
       <div class="langtabs__bar" role="tablist">
         <button type="button" class="langtabs__tab is-active" data-lang-tab="fr" role="tab">Français</button>
@@ -62,6 +79,15 @@ $dateRow = static function (array $d = ['event_date' => '', 'start_time' => '09:
             <input name="location_<?= $l ?>" value="<?= e($e["location_$l"]) ?>" maxlength="255" placeholder="<?= $l === 'fr' ? 'Ex. Campus Thales, Meudon – Auditorium' : 'e.g. Thales Campus, Meudon – Auditorium' ?>"></label>
           <label class="field<?= $cls("authority_$l") ?>"><span><?= e(__('Autorité invitante (%s, optionnelle)', $lname)) ?></span>
             <input name="authority_<?= $l ?>" value="<?= e($e["authority_$l"]) ?>" maxlength="255" placeholder="<?= $l === 'fr' ? 'Ex. Direction Technique' : 'e.g. Technical Directorate' ?>"></label>
+        </div>
+        <div class="sections<?= $cls('sections') ?>" data-sections data-lang="<?= $l ?>">
+          <h3 class="sections__heading"><?= e(__("Onglets d'informations")) ?> <span class="count" data-sections-count><?= count($sections) ?> / <?= EventRepo::MAX_SECTIONS ?></span></h3>
+          <p class="hint hint--block"><?= e(__("Chaque onglet apparaît sur la page d'inscription, à côté de la description. Cliquez sur un onglet pour le modifier (un seul est ouvert à la fois) ; maintenez le clic (ou le doigt) puis glissez pour changer l'ordre.")) ?></p>
+          <?= $err('sections') ?>
+          <ol class="sections__list" data-sections-list>
+            <?php foreach ($sections as $sec): ?><?= View::partial('events/_section', ['sec' => $sec, 'l' => $l, 'lname' => $lname]) ?><?php endforeach; ?>
+          </ol>
+          <button type="button" class="btn btn--secondary btn--sm" data-section-add<?= count($sections) >= EventRepo::MAX_SECTIONS ? ' disabled' : '' ?>>+ <?= e(__("Ajouter un onglet d'informations")) ?></button>
         </div>
       </div>
       <?php endforeach; ?>
@@ -110,3 +136,6 @@ $dateRow = static function (array $d = ['event_date' => '', 'start_time' => '09:
 </form>
 
 <template id="date-row-template"><?= $dateRow() ?></template>
+<?php foreach (['fr' => __('français'), 'en' => __('anglais')] as $l => $lname): ?>
+<template id="section-template-<?= $l ?>"><?= View::partial('events/_section', ['sec' => ['key' => '__KEY__', 'title_fr' => '', 'title_en' => '', 'body_fr' => '', 'body_en' => ''], 'l' => $l, 'lname' => $lname]) ?></template>
+<?php endforeach; ?>

@@ -315,7 +315,7 @@ $admin->post('/admin/account-requests/' . ($m[1] ?? 0) . '/refuse', []);
 check('Refus : demande définitivement retirée', str_contains($admin->body, 'refusée et retirée') && !str_contains($admin->body, 'judy@thales.test'));
 $judy->get('/login');
 $judy->post('/login', ['email' => 'judy@thales.test', 'password' => 'DemandeJudy2026']);
-check('Aucun compte créé après un refus', str_contains($judy->body, 'Incorrect'));
+check('Aucun compte créé après un refus', str_contains($judy->body, 'Incorrect'), strip_tags((string) preg_replace('#.*<main[^>]*>(.{0,600}).*#s', '$1', $judy->body)));
 $admin->post('/admin/account-requests/' . ($m[1] ?? 0) . '/refuse', []);
 check('Demande déjà traitée : message clair', str_contains($admin->body, 'déjà été traitée'));
 
@@ -347,6 +347,7 @@ foreach ($pages as $pg) {
 check('Aucun libellé français résiduel sur les pages en anglais', $enOk);
 $admin->get('/events');
 check('Choix mémorisé (session)', str_contains($admin->body, 'Remaining capacity') && str_contains($admin->body, 'Sign out'));
+check('Fenêtre « À propos » en anglais', str_contains($admin->body, '>About<') && str_contains($admin->body, 'All rights reserved') && str_contains($admin->body, 'Author: Daniel Glazman'));
 $admin->get("/events/$eid/export");
 check('Export CSV en anglais', str_contains($admin->body, '"Last name","First name",Unit,"Email address",Status'));
 $admin->get('/lang/en?back=' . rawurlencode('//evil.example/x'));
@@ -368,6 +369,147 @@ $v4->get('/lang/en?back=' . rawurlencode("/e/$token"));
 check('Page publique : sélecteur → anglais', str_contains($v4->body, 'Innovation Day') && str_contains($v4->body, '<html lang="en">'));
 $admin->get('/lang/fr?back=/events');
 check('Retour en français', str_contains($admin->body, 'Capacité restante'));
+
+echo "Image de bandeau, onglets d'informations et textes sauvegardés (1.7)\n";
+$png = tempnam(sys_get_temp_dir(), 'img') . '.png';
+file_put_contents($png, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGNkYPjPwMDAxMDAwMDAAAANHQEDK+mmyAAAAABJRU5ErkJggg=='));
+$bob->get("/events/$eid");
+$up = json_decode($bob->post('/upload', ['_csrf' => $bob->csrf(), 'image' => new CURLFile($png, 'image/png', 'bandeau.png')], true), true) ?: [];
+check('Téléversement de l\'image de bandeau', isset($up['url']) && preg_match('#/uploads/\d{4}/\d{2}/[a-f0-9]{32}\.png$#', $up['url']) === 1, $bob->body);
+$bob->get("/events/$eid");
+$edit = array_merge($form, ['capacity' => '2', 'banner_image' => $up['url'] ?? '',
+    'sections_order' => ['k2', 'k1', 'k3'],
+    'sections' => [
+        'k1' => ['title_fr' => 'Programme', 'title_en' => 'Agenda', 'body_fr' => '<p>9 h : accueil<script>x()</script></p>', 'body_en' => '<p>9 am: welcome</p>'],
+        'k2' => ['title_fr' => 'Accès', 'title_en' => '', 'body_fr' => '<p>Parking visiteurs</p>', 'body_en' => ''],
+        'k3' => ['title_fr' => '', 'title_en' => '', 'body_fr' => '', 'body_en' => ''],
+    ]]);
+$bob->post("/events/$eid", $edit);
+check('Évènement enregistré avec bandeau et onglets', str_contains($bob->body, 'enregistr'), $bob->body);
+$bob->get("/events/$eid");
+check('Onglets relus dans l\'ordre choisi (zone vide ignorée)', substr_count($bob->body, 'data-section="s') === 4
+    && strpos($bob->body, 'value="Accès"') < strpos($bob->body, 'value="Programme"'));
+check('Bandeau relu dans le formulaire', (bool) preg_match('#name="banner_image" value="uploads/\d{4}/\d{2}/[a-f0-9]{32}\.png"#', $bob->body));
+check('Menu ⇄ présent sur les zones de texte riche', substr_count($bob->body, 'data-snippets-toggle') >= 6);
+$visitor->get("/e/$token?lang=fr");
+check('Bandeau : dimensions intrinsèques de l\'image transmises (2 × 2 px)', str_contains($visitor->body, 'data-bg-fit data-bg-size="2 2"'));
+check('Page publique : bandeau illustré', str_contains($visitor->body, 'pubhero pubhero--image') && preg_match('#data-bg="[^"]*/uploads/\d{4}/\d{2}/[a-f0-9]{32}\.png"#', $visitor->body) === 1);
+check('Page publique : onglets Présentation, Accès, Programme (dans l\'ordre)', str_contains($visitor->body, 'role="tablist"')
+    && strpos($visitor->body, '>Présentation<') < strpos($visitor->body, '>Accès<') && strpos($visitor->body, '>Accès<') < strpos($visitor->body, '>Programme<'));
+check('Titre hors bannière par défaut (case décochée)', str_contains($visitor->body, 'pubhero--bare') && preg_match('#class="pubintro">.*?<h1>Journée Innovation</h1>#s', $visitor->body) === 1);
+$bob->get("/events/$eid");
+check('Case « Inclure le titre » décochée par défaut', str_contains($bob->body, 'name="banner_title" value="1">'));
+$bob->post("/events/$eid", array_merge($edit, ['banner_title' => '1']));
+$visitor->get("/e/$token?lang=fr");
+check('Case cochée : titre dans la bannière', !str_contains($visitor->body, 'pubhero--bare') && !str_contains($visitor->body, 'class="pubintro"')
+    && preg_match('#class="pubhero__inner">.*?<h1>Journée Innovation</h1>#s', $visitor->body) === 1);
+$bob->get("/events/$eid");
+check('Case cochée relue', str_contains($bob->body, 'name="banner_title" value="1" checked'));
+check('Contenu d\'onglet filtré', str_contains($visitor->body, '9 h : accueil') && !str_contains($visitor->body, 'x()'));
+$visitor->get("/e/$token?lang=en");
+check('Page publique anglaise : titres anglais, repli sur le français', str_contains($visitor->body, '>Overview<') && str_contains($visitor->body, '>Agenda<') && str_contains($visitor->body, '>Accès<') && str_contains($visitor->body, 'Parking visiteurs'));
+$bob->get("/events/$eid");
+$bob->post("/events/$eid", array_merge($edit, ['sections' => ['k1' => ['title_fr' => '', 'title_en' => 'Agenda', 'body_fr' => '<p>x</p>', 'body_en' => '']], 'sections_order' => ['k1']]));
+check('Onglet sans titre français refusé', str_contains($bob->body, 'doit avoir un titre en français'));
+$many = [];
+for ($i = 1; $i <= 17; $i++) { $many['z' . $i] = ['title_fr' => "Onglet $i", 'title_en' => '', 'body_fr' => '', 'body_en' => '']; }
+$bob->post("/events/$eid", array_merge($edit, ['sections' => $many, 'sections_order' => array_keys($many)]));
+check('Plus de 16 onglets refusé', str_contains($bob->body, '16 onglets d&#039;informations au maximum'));
+$bob->get("/events/$eid");
+$bob->post("/events/$eid", array_merge($edit, ['banner_image' => '../../config/config.php']));
+check('Chemin de bandeau arbitraire refusé', str_contains($bob->body, 'image de bandeau est invalide'));
+$bob->get("/events/$eid");
+$bob->post("/events/$eid", array_merge($edit, ['banner_image' => '', 'sections' => [], 'sections_order' => []]));
+$visitor->get("/e/$token?lang=fr");
+check('Bandeau et onglets retirés', !str_contains($visitor->body, 'pubhero--image') && !str_contains($visitor->body, 'role="tablist"') && str_contains($visitor->body, 'à tous'));
+
+$bob->get('/events');
+$sj = static fn(Client $c) => json_decode($c->body, true) ?: [];
+$bob->post('/snippets', ['name' => 'Accès site', 'html' => '<p><strong>Badge</strong> requis<script>y()</script></p>']);
+check('Texte riche sauvegardé dans le compte', str_contains($sj($bob)['message'] ?? '', 'sauvegardé'), $bob->body);
+$bob->post('/snippets', ['name' => 'Accès site', 'html' => '<p><strong>Badge</strong> obligatoire</p>']);
+check('Même nom : texte mis à jour', str_contains($sj($bob)['message'] ?? '', 'mis à jour'));
+$bob->post('/snippets', ['name' => '', 'html' => '<p>x</p>']);
+check('Nom obligatoire', $bob->status === 422);
+$bob->post('/snippets', ['name' => 'Vide', 'html' => '<p> </p>']);
+check('Texte vide refusé', $bob->status === 422);
+$bob->get('/snippets');
+$list = $sj($bob)['snippets'] ?? [];
+check('Liste des textes sauvegardés', count($list) === 1 && $list[0]['name'] === 'Accès site');
+$snId = $list[0]['id'] ?? 0;
+$bob->get("/snippets/$snId");
+check('Import : style conservé, contenu filtré', ($sj($bob)['html'] ?? '') === '<p><strong>Badge</strong> obligatoire</p>');
+$heidi->get("/snippets/$snId");
+check('Texte d\'un autre compte inaccessible (404)', $heidi->status === 404);
+$heidi->get('/snippets');
+check('Liste propre à chaque compte', ($sj($heidi)['snippets'] ?? null) === []);
+$heidi->get('/events');
+$heidi->post("/snippets/$snId/delete", []);
+check('Suppression du texte d\'un autre compte impossible', $heidi->status === 404);
+$guest2 = new Client($base);
+$guest2->get('/snippets');
+check('API réservée aux comptes connectés', $guest2->status === 401 || $guest2->status === 302);
+$bob->post('/snippets', ['name' => 'Sans jeton', 'html' => '<p>x</p>', '_csrf' => 'bad']);
+check('Sauvegarde sans jeton CSRF refusée', $bob->status === 419);
+$bob->get('/events');
+$bob->post("/snippets/$snId/delete", []);
+check('Texte sauvegardé supprimé', str_contains($sj($bob)['message'] ?? '', 'supprimé'));
+$bob->get('/events');
+check('Pied de page : lien « À propos » et fenêtre (logo, copyright, auteur)', str_contains($bob->body, 'data-about-open') && str_contains($bob->body, 'img/logo.svg')
+    && str_contains($bob->body, '© Thales 2026 - Tous droits réservés') && str_contains($bob->body, 'Auteur : Daniel Glazman'));
+
+echo "Ajout au calendrier (ICS) et cartes Google Maps (1.7.4)\n";
+$visitor->get("/e/$token?lang=fr");
+check('Bouton « Ajouter à mon calendrier » à côté des dates', str_contains($visitor->body, "/e/$token/calendar?lang=fr") && str_contains($visitor->body, 'Ajouter à mon calendrier'));
+$visitor->get("/e/$token/calendar?lang=fr");
+$ics = $visitor->body;
+$tz = new DateTimeZone('Europe/Paris');
+$d1 = (new DateTimeImmutable($form['date_day'][0] . ' 09:00', $tz))->setTimezone(new DateTimeZone('UTC'))->format('Ymd\THis\Z');
+check('ICS : type, pièce jointe et structure', $visitor->status === 200 && str_starts_with($visitor->headers['content-type'] ?? '', 'text/calendar')
+    && str_contains($visitor->headers['content-disposition'] ?? '', 'attachment; filename="Journee-Innovation.ics"')
+    && str_starts_with($ics, "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n") && str_ends_with($ics, "END:VCALENDAR\r\n"));
+check('ICS : un VEVENT par date, heures en UTC', substr_count($ics, 'BEGIN:VEVENT') === 2 && str_contains($ics, "DTSTART:$d1"));
+$unfolded = str_replace("\r\n ", '', $ics);
+check('ICS : titre, lieu, description et lien d\'inscription', str_contains($unfolded, 'SUMMARY:Journée Innovation') && str_contains($unfolded, 'LOCATION:Meudon – Auditorium')
+    && str_contains($unfolded, 'Invitation de : Direction Technique') && str_contains($unfolded, "URL:$base/e/$token?lang=fr"));
+$long = array_filter(explode("\r\n", $ics), static fn($l) => strlen($l) > 75);
+check('ICS : lignes pliées à 75 octets (RFC 5545)', $long === [] && mb_check_encoding($ics, 'UTF-8'));
+$visitor->get("/e/$token/calendar?lang=en");
+check('ICS anglais', str_contains(str_replace("\r\n ", '', $visitor->body), 'SUMMARY:Innovation Day'));
+$visitor->get('/e/AAAAAAAAAAAAAAAAAAAAAAAA/calendar');
+check('ICS d\'un évènement inconnu : 404', $visitor->status === 404);
+
+$bob->get('/events');
+$bob->get("/events/$eid");
+check('Bouton carte présent dans chaque éditeur', substr_count($bob->body, 'data-cmd="map"') === substr_count($bob->body, 'data-editor>') && substr_count($bob->body, 'data-cmd="map"') >= 3, $bob->status . ' ' . substr_count($bob->body, 'data-cmd="map"') . '/' . substr_count($bob->body, 'data-editor>'));
+$bob->post('/maps/static', ['address' => '4 rue de la Paix, Paris', 'lang' => 'fr']);
+$mj = json_decode($bob->body, true) ?: [];
+check('Sans clé : lien Google Maps seul, avec avertissement', ($mj['link'] ?? '') === 'https://www.google.com/maps/search/?api=1&query=4%20rue%20de%20la%20Paix%2C%20Paris' && !isset($mj['url']) && isset($mj['warning']));
+$bob->post('/maps/static', ['address' => '']);
+check('Adresse obligatoire', $bob->status === 422);
+$bob->get('/admin/maps');
+check('Page Google Maps réservée aux Administrateurs', $bob->status === 403 || !str_contains($bob->body, 'name="api_key"'));
+$admin->get('/lang/fr?back=/admin/maps');
+$admin->post('/admin/maps', ['api_key' => 'pas une clé']);
+check('Clé invalide refusée', str_contains($admin->body, 'Clé Google Maps invalide'));
+$admin->get('/admin/maps');
+$admin->post('/admin/maps', ['api_key' => 'test-key-0123456789abcdef']);
+check('Clé enregistrée, jamais réaffichée', str_contains($admin->body, 'Configuration Google Maps enregistrée') && !str_contains($admin->body, 'test-key-0123456789abcdef') && str_contains($admin->body, 'enregistré'));
+if (getenv('TE_FAKE_MAPS')) {
+    $bob->get('/events');
+    $bob->post('/maps/static', ['address' => 'Meudon, France', 'lang' => 'en']);
+    $mj = json_decode($bob->body, true) ?: [];
+    check('Avec clé : carte statique récupérée par le serveur et enregistrée', preg_match('#/uploads/\d{4}/\d{2}/[a-f0-9]{32}\.png$#', $mj['url'] ?? '') === 1 && !isset($mj['warning']), $bob->body);
+    $bob->get((string) parse_url($mj['url'] ?? '', PHP_URL_PATH));
+    check('Image de carte servie par l\'application', $bob->status === 200 && str_starts_with($bob->body, "\x89PNG"));
+}
+$bob->get("/events/$eid");
+$bob->post("/events/$eid", array_merge($edit, ['description_fr' => '<div class="te-map evil"><img class="te-map__img" src="/uploads/x.png" alt="Plan"><p class="x"><a class="te-map__btn" href="https://www.google.com/maps/search/?api=1&amp;query=Meudon">Ouvrir dans Google Maps</a></p></div><p>Bienvenue</p>']));
+$visitor->get("/e/$token?lang=fr");
+check('Carte conservée par le filtre HTML (classes autorisées seulement)', str_contains($visitor->body, '<div class="te-map">') && str_contains($visitor->body, 'class="te-map__btn"')
+    && str_contains($visitor->body, 'target="_blank"') && !str_contains($visitor->body, 'evil') && !str_contains($visitor->body, '<p class="x">'));
+$admin->get('/admin/maps');
+$admin->post('/admin/maps', ['api_key' => '', 'api_key_clear' => '1']);
 
 echo "Mise en ligne\n";
 $heidi->post("/events/$eid/unpublish", []);

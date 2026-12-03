@@ -87,7 +87,7 @@ final class Auth
     {
         $row = Db::one('SELECT * FROM users WHERE email = ?', [normalize_email($email)]);
         // Vérification à temps constant même si le compte n'existe pas.
-        $hash = $row['password_hash'] ?? password_hash(random_bytes(16), PASSWORD_DEFAULT);
+        $hash = $row['password_hash'] ?? password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT);
         $ok = password_verify($password, $hash) && $row !== null;
         if ($ok) {
             if (password_needs_rehash($row['password_hash'], PASSWORD_DEFAULT)) {

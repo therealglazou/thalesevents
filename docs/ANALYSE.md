@@ -18,6 +18,7 @@ fonctionnant sans `sudo`.
 | G5 | Sans droits sudo | Tout est installé dans le répertoire du produit ; serveur `php -S` sur port non privilégié ; aucun fichier système modifié |
 | G6 | Charte visuelle proche de thalesgroup.com | Bleu nuit Thales `#242A75`, turquoise `#00BBDD`, fonds blancs/gris clair, typographie sans‑serif sobre, bandeau sombre, cartes aérées |
 | G7 | (2 décembre 2026) Packaging complet pour Red Hat 9 avec nginx, incluant tout le nécessaire, MySQL compris | `packaging/rhel9/` : `build-rpm.sh` produit le RPM `thalesevents` (dépendances nginx, PHP‑FPM ≥ 8.1, MySQL 8) et un bundle en ligne ou hors ligne. `install-rhel9.sh` active le flux PHP et installe. `thalesevents-setup` configure MySQL, l'application, nginx, TLS, SELinux et le pare‑feu. Sauvegarde quotidienne par timer systemd. Voir `packaging/rhel9/README.md`. **Intégré au code et vérifié sur la version 1.6.0** (décision 17) |
+| G8 | (1.7) Logo propre au produit (calendrier coché) décliné en favicon ; lien « À propos » en pied de page des pages d'administration, ouvrant une fenêtre centrée (logo 64 × 64, copyright, auteur) fermée par une croix ou Échap | `public/assets/img/logo.svg`, `favicon.svg` (variante 16 px, thème sombre par `prefers-color-scheme`) ; élément HTML `<dialog>` modal (Échap géré nativement, focus piégé) |
 | C1 | Comptes Administrateur / Créateur : mail, nom, prénom, mot de passe | Table `users` |
 | C2 | Premier lancement : création du premier Administrateur | Écran `/setup` actif tant qu'aucun compte n'existe |
 | C3 | Admin : créer/éditer/supprimer Admins et Créateurs | `/admin/users` |
@@ -33,6 +34,11 @@ fonctionnant sans `sudo`.
 | E5 | Envoi d'invitations attirantes à des adresses saisies ou importées d'un fichier texte (1 adresse/ligne) avec lien d'inscription | Onglet « Invitations » |
 | E6 | Envoi d'un mail libre en texte riche (adresses ou fichier) | Onglet « Communication » |
 | E7 | Mise en ligne via URL unique et stable ; annulable par n'importe quel Créateur | Jeton aléatoire de 24 caractères, généré à la création et jamais modifié : `/e/{jeton}` |
+| E8 | (1.7) Image de bandeau optionnelle, en arrière-plan du bandeau de titre de la page d'inscription ; case « Inclure le titre de l'évènement dans la bannière » (décochée par défaut) : sinon titre, étiquettes et invitant passent dans le cadre sous le bandeau, avant les dates | Champs `banner_image` (chemin relatif d'une image déposée, `uploads/AAAA/MM/…`, contrôlé côté serveur ; aperçu et retrait dans le formulaire) et `banner_title` |
+| E9 | (1.7) Menu ⇄ sur chaque zone de texte riche : sauvegarder le texte complet (avec son style) dans son compte, ou importer un texte sauvegardé au point d'insertion | Table `rich_snippets`, API JSON `/snippets` limitée aux textes de l'utilisateur connecté |
+| E10 | (1.7) Jusqu'à 16 onglets d'informations (titre + texte riche, FR/EN), ajoutés dans les deux langues à la fois, réordonnables par appui long et glisser-déposer, supprimables, édités en accordéon ; repris en onglets sur la page d'inscription | Table `event_sections` ; listes FR et EN synchronisées ; onglets accessibles (ARIA, clavier) sur la page publique |
+| E11 | (1.7.4) Bouton « Ajouter à mon calendrier » à côté des dates de la page d'inscription : fichier ICS de l'évènement complet | `CalendarController` : `/e/{jeton}/calendar?lang=fr|en`, RFC 5545 (un `VEVENT` par date, heures en UTC, échappement et pliage à 75 octets), `UID` stable par date |
+| E12 | (1.7.4) Bouton « marqueur Google Maps » dans chaque éditeur de texte riche : adresse → petite carte statique + bouton « Ouvrir dans Google Maps » (nouvel onglet) | `MapsController` : la carte est demandée par le serveur à la Maps Static API (clé chiffrée en base, page Administration › Google Maps) et enregistrée dans `uploads/` ; lien `https://www.google.com/maps/search/?api=1&query=…` ; classes `te-map*` autorisées par le filtre HTML |
 | I1 | Liste des inscriptions / demandes : nom, prénom, unité, mail, date ; tri ; export CSV | Onglet « Inscriptions », export CSV UTF‑8 compatible Excel |
 | I2 | Validation par un Créateur : confirmer, dé‑confirmer, supprimer ; mail au demandeur lors de la confirmation | Actions + mail automatique |
 | I3 | Liste des invités ni inscrits ni demandeurs | Onglet « Sans réponse » |
@@ -92,7 +98,25 @@ fonctionnant sans `sudo`.
     - **Contenu du RPM** : `lang/` est embarqué ; `mysql/` (instance macOS), `scripts/` et les sauvegardes locales sont exclus. Les dépendances inutilisées `php-intl` et `php-gd` sont retirées. La version vient de `APP_VERSION` ;
     - **Fuseau horaire** : choisi par `--timezone`, par défaut celui du système (Europe/Paris si le système est en UTC) ;
     - **Sauvegardes** : les fichiers de session (jetons de connexion actifs) n'y figurent plus ;
-    - **Vérification** : pas de machine RHEL 9 disponible. Le RPM a été construit sur le vrai code, puis son contenu installé à ses emplacements réels, sur une pile équivalente : MySQL 8.0, nginx, PHP‑FPM 8.3 sans sodium, HTTPS. `systemctl` et `timedatectl` y étaient simulés. `thalesevents-setup` s'y exécute jusqu'au bout ; les 84 tests fonctionnels passent à travers nginx ; la sauvegarde et la restauration ont été vérifiées. **Restent à valider sur un vrai RHEL 9** : SELinux en mode enforcing, firewalld, les services systemd réels et l'installation des dépendances par `dnf`.
+    - **Vérification** : pas de machine RHEL 9 disponible. Le RPM a été construit sur le vrai code, puis son contenu installé à ses emplacements réels, sur une pile équivalente : MySQL 8.0, nginx, PHP‑FPM 8.3 sans sodium, HTTPS. `systemctl` et `timedatectl` y étaient simulés. `thalesevents-setup` s'y exécute jusqu'au bout ; les 84 tests fonctionnels de la 1.6.0 passent à travers nginx ; la sauvegarde et la restauration ont été vérifiées. **Restent à valider sur un vrai RHEL 9** : SELinux en mode enforcing, firewalld, les services systemd réels et l'installation des dépendances par `dnf`.
+18. **Image de bandeau** (version 1.7.0) : elle est **optionnelle** ; sans image, le bandeau garde son fond bleu Thales. L'image est déposée comme les images des textes riches (PNG, JPEG, GIF, WebP, 5 Mo maximum, contenu vérifié). Le serveur n'accepte qu'un chemin de la forme `uploads/AAAA/MM/<32 hex>.<ext>` correspondant à un fichier existant : aucun chemin ni URL arbitraire. L'image est affichée telle quelle, sans voile superposé ni redimensionnement, et le titre et ses étiquettes sont alors centrés dans le bandeau. La CSP interdisant les styles en ligne, l'image est appliquée par le script (attribut `data-bg`). Depuis la 1.7.3, l'image est en `background-size: contain` et `background-repeat: no-repeat`, et le bandeau prend les proportions de l'image (`aspect-ratio` posé par le script à partir des dimensions lues par le serveur avec `getimagesize` et transmises dans `data-bg-size`, sinon mesurées au chargement) : il se retaille donc avec la fenêtre. Avec une image, la hauteur minimale de 220 px du bandeau sans titre ne s'applique plus ; titre inclus, le bandeau grandit si le texte l'exige.
+19. **Textes riches sauvegardés** (version 1.7.0) : ils appartiennent au **compte** (Créateur ou Administrateur) et ne sont pas partagés. Ils sont identifiés par un nom choisi à la sauvegarde ; sauvegarder sous un nom existant **remplace** le texte. Limite : 200 textes par compte. Le HTML est filtré à la sauvegarde et à l'import. L'import se fait au point d'insertion mémorisé, ou en fin de zone à défaut. La liste permet aussi de supprimer un texte sauvegardé.
+20. **Onglets d'informations** (version 1.7.0) :
+    - une zone ajoutée dans une langue l'est aussi dans l'autre ; le titre français est obligatoire, le titre et le texte anglais sont optionnels (repli sur le français, comme le reste du contenu) ;
+    - un onglet entièrement vide est ignoré à l'enregistrement ; titres limités à 120 caractères ;
+    - l'ordre est celui de la liste ; il est enregistré avec l'évènement (les onglets sont réécrits à chaque enregistrement). Le déplacement se fait par appui long (souris ou doigt) puis glisser, ou au clavier par Alt + flèche haut / bas ;
+    - accordéon strict : un seul onglet ouvert à la fois, le même dans les listes française et anglaise. En cas d'erreur de validation, le premier onglet sans titre français est ouvert ;
+    - sur la page d'inscription, la description devient le premier onglet, « Présentation » / « Overview ». Sans onglet d'informations, la page reste inchangée. Sans JavaScript, et à l'impression, tous les onglets s'affichent les uns sous les autres.
+21. **Logo et « À propos »** (version 1.7.0) : la piste A (« calendrier validé ») a été retenue parmi trois propositions. Elle remplace la favicon « T » ; le bandeau supérieur garde le logo Thales. Le lien « À propos » n'apparaît que sur les pages d'administration (après connexion), pas sur la page d'inscription publique ni sur la page de connexion. La mention de copyright est fixe (« 2026 »), comme demandé.
+22. **Titre dans la bannière** (version 1.7.0) : la case s'applique avec ou sans image de bandeau ; décochée, le bandeau n'affiche que son fond ; sans image il garde une hauteur fixe (220 px, 140 px sur mobile), avec image il prend les proportions de celle-ci (décision 18). Les nouveaux évènements ont la case décochée ; les évènements créés avant la 1.7.0 la reçoivent **cochée** à la migration, pour que leur page d'inscription reste identique.
+
+23. **Calendrier ICS** (version 1.7.4) : un évènement à plusieurs dates donne un fichier avec une entrée par date (même titre, même description). Les heures sont converties en UTC, ce qui évite d'embarquer une définition de fuseau horaire. Le fichier n'est servi que pour un évènement en ligne (404 sinon). La description reprend, en texte, l'autorité invitante, la description, les onglets d'informations et le lien d'inscription.
+24. **Cartes Google Maps** (version 1.7.4) :
+    - une carte « statique » exige une clé Google (Maps Static API). Plutôt que d'insérer dans la page une image hébergée par Google (clé visible par tous, appel à Google à chaque affichage), le serveur récupère l'image une fois et l'enregistre comme une image déposée : la clé reste secrète, les visiteurs et les destinataires des mails ne contactent pas Google, et la carte s'affiche aussi dans les mails ;
+    - sans clé configurée, seul le bouton-lien est inséré (les liens Google Maps ne demandent aucune clé) et l'utilisateur en est averti ;
+    - le texte du bouton suit la langue de la zone (FR / EN) ; l'adresse n'est jamais interprétée comme du HTML ; 60 cartes par heure et par compte au plus ;
+    - une iframe Google Maps aurait été interactive mais non statique, refusée par la CSP et inutilisable dans les mails : écartée.
+25. **Correctif** (version 1.7.4) : une tentative de connexion avec une adresse inconnue provoquait, environ une fois sur seize, une erreur 500 (empreinte factice calculée sur des octets aléatoires pouvant contenir un caractère nul, refusé par bcrypt depuis PHP 8.3). Corrigé ; découvert grâce aux tests répétés.
 
 ## 4. Modèle de données
 
@@ -103,8 +127,9 @@ events(id, type[seminar|webinar], format[onsite|hybrid|remote], language[fr|en],
        title_fr, title_en, description_fr, description_en, location_fr, location_en,
        authority_fr, authority_en, invitation_type[open|restricted],
        validation_mode[none|creator], capacity NULL, registration_deadline,
-       public_token*, is_published, created_by, created_at, updated_at)
+       banner_image NULL, banner_title, public_token*, is_published, created_by, created_at, updated_at)
 event_dates(id, event_id, event_date, start_time, end_time)
+event_sections(id, event_id, position, title_fr, title_en, body_fr, body_en)   onglets d'informations (1.7)
 event_creators(event_id, user_id)
 event_allowed_emails(event_id, email)
 invitations(id, event_id, email, first_sent_at, last_sent_at, send_count)
@@ -113,6 +138,7 @@ registrations(id, event_id, first_name, last_name, unit, email, status[pending|c
 settings(name, value)                          configuration du connecteur Exchange (secrets en AES-256-GCM)
 mail_log(id, event_id, recipient, subject, kind, status, error, created_at)
 rate_limits(id, bucket, created_at)                 limitation de débit (connexion, inscriptions)
+rich_snippets(id, user_id, name, html, created_at, updated_at)  UNIQUE(user_id, name) — textes sauvegardés (1.7)
 ```
 
 ## 5. Évolutions recommandées (hors périmètre)

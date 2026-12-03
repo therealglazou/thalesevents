@@ -69,6 +69,9 @@ $r->post('/admin/users/{id}/delete', [UserController::class, 'delete']);
 $r->get('/admin/mail', [SettingsController::class, 'mailForm']);
 $r->post('/admin/mail', [SettingsController::class, 'mailSave']);
 $r->post('/admin/mail/test', [SettingsController::class, 'mailTest']);
+$r->get('/admin/maps', [MapsController::class, 'settingsForm']);
+$r->post('/admin/maps', [MapsController::class, 'settingsSave']);
+$r->post('/maps/static', [MapsController::class, 'staticMap']);
 
 $r->get('/events', [EventController::class, 'index']);
 $r->get('/events/new', [EventController::class, 'createForm']);
@@ -86,7 +89,12 @@ $r->post('/events/{id}/registrations/{rid}/{action}', [EventController::class, '
 $r->get('/events/{id}/export', [EventController::class, 'export']);
 $r->get('/events/{id}/preview', [EventController::class, 'previewInvitation']);
 $r->post('/upload', [EventController::class, 'upload']);
+$r->get('/snippets', [SnippetController::class, 'index']);
+$r->post('/snippets', [SnippetController::class, 'save']);
+$r->get('/snippets/{id}', [SnippetController::class, 'show']);
+$r->post('/snippets/{id}/delete', [SnippetController::class, 'delete']);
 
+$r->get('/e/{token}/calendar', [CalendarController::class, 'ics']);
 $r->get('/e/{token}', [PublicController::class, 'show']);
 $r->post('/e/{token}', [PublicController::class, 'register']);
 $r->get('/e/{token}/merci', [PublicController::class, 'thanks']);
