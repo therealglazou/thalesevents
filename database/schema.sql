@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS events (
   registration_deadline DATETIME NOT NULL,
   banner_image          VARCHAR(255) NULL,
   banner_title          TINYINT(1) NOT NULL DEFAULT 0,
+  hide_unit             TINYINT(1) NOT NULL DEFAULT 0,
   public_token          CHAR(24) NOT NULL,
   is_published          TINYINT(1) NOT NULL DEFAULT 0,
   created_by            INT UNSIGNED NULL,
@@ -154,4 +155,32 @@ CREATE TABLE IF NOT EXISTS rich_snippets (
   updated_at DATETIME NOT NULL,
   UNIQUE KEY uq_snippet_name (user_id, name),
   CONSTRAINT fk_snippets_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 1.8.0 : questions personnalisées du formulaire d'inscription, et réponses
+CREATE TABLE IF NOT EXISTS event_fields (
+  id        INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  event_id  INT UNSIGNED NOT NULL,
+  position  SMALLINT UNSIGNED NOT NULL,
+  type      VARCHAR(20) NOT NULL,
+  required  TINYINT(1) NOT NULL DEFAULT 0,
+  label_fr  VARCHAR(200) NOT NULL,
+  label_en  VARCHAR(200) NOT NULL DEFAULT '',
+  help_fr   TEXT NULL,
+  help_en   TEXT NULL,
+  settings  MEDIUMTEXT NULL,
+  KEY idx_fields_event (event_id, position),
+  CONSTRAINT fk_fields_event FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS registration_answers (
+  id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  registration_id INT UNSIGNED NOT NULL,
+  field_id        INT UNSIGNED NOT NULL,
+  value           MEDIUMTEXT NOT NULL,
+  display         MEDIUMTEXT NOT NULL,
+  UNIQUE KEY uq_answer (registration_id, field_id),
+  KEY idx_answers_field (field_id),
+  CONSTRAINT fk_answers_reg FOREIGN KEY (registration_id) REFERENCES registrations(id) ON DELETE CASCADE,
+  CONSTRAINT fk_answers_field FOREIGN KEY (field_id) REFERENCES event_fields(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

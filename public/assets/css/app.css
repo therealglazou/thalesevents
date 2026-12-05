@@ -467,3 +467,96 @@ body.is-sorting { user-select: none; -webkit-user-select: none; cursor: grabbing
 .mapdlg__status { min-height: 1.4em; margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
 .mapdlg__status.is-error { color: var(--danger); }
 .mapdlg__actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+/* 1.8.0 — Questions du formulaire d'inscription : édition */
+.qfield__icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 4px; background: var(--navy-100); color: var(--navy); font-size: 13px; font-weight: 700; flex-shrink: 0; }
+.qfield__req { order: 1; }
+.qfield__answers { order: 1; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.qfield__body .field--inline { margin-top: 10px; }
+.qfield__block { margin: 4px 0 14px; }
+.qfield__decimal { align-self: end; margin-bottom: 22px; }
+.qopts { list-style: none; margin: 6px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.qopt { display: grid; grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr) auto auto; gap: 8px; align-items: center; background: #fff; }
+.qopt input:not([type=checkbox]) { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); font: inherit; font-size: 14px; }
+.qopt__grip { color: var(--muted); cursor: grab; text-align: center; user-select: none; touch-action: none; }
+.qopt__hide { margin: 0; font-size: 13px; white-space: nowrap; }
+.qopt__count { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.qopt.is-dragging { box-shadow: 0 6px 18px rgba(18, 22, 74, .2); position: relative; z-index: 5; }
+.qadd { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; position: relative; }
+.qadd__menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; background: #fff; border: 1px solid var(--navy); border-radius: var(--radius); box-shadow: 0 10px 30px rgba(18, 22, 74, .2); padding: 6px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; width: min(440px, calc(100vw - 48px)); }
+.qadd__menu[hidden] { display: none; }
+.qadd__menu button { display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 8px 10px; font: inherit; font-size: 14px; color: var(--ink); text-align: left; border-radius: 4px; cursor: pointer; }
+.qadd__menu button:hover, .qadd__menu button:focus-visible { background: var(--navy-100); outline: none; }
+.qcopy { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; }
+.qcopy select { max-width: 260px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); font: inherit; font-size: 13px; }
+.formpreviewdlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; }
+.formpreviewdlg .segmented { margin-bottom: 18px; }
+.formpreviewdlg .segmented__item { background: none; border: 0; cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; color: var(--navy); }
+.formpreviewdlg .segmented__item.is-active { background: var(--navy); color: #fff; }
+/* 1.8.0 — Page d'inscription : bouton et fenêtre d'inscription */
+.regpanel { margin-top: 18px; }
+.has-regdlg .regcard .regpanel { margin-top: 0; }
+.regpanel__recap { background: var(--bg); padding: 12px 14px; margin-bottom: 18px; font-size: 14px; line-height: 1.7; border-left: 3px solid var(--cyan); }
+.regpanel__seats { margin-top: 4px; color: var(--navy); }
+.regdlg { border: 0; border-radius: var(--radius); padding: 0; width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); box-shadow: 0 20px 60px rgba(18, 22, 74, .35); display: none; flex-direction: column; overflow: hidden; }
+.regdlg[open] { display: flex; }
+.regdlg::backdrop { background: rgba(18, 22, 74, .55); }
+.regdlg__head { display: flex; align-items: center; gap: 16px; padding: 18px 64px 16px 28px; border-bottom: 1px solid var(--line); border-top: 4px solid var(--navy); position: relative; flex-shrink: 0; }
+.regdlg__head h2 { margin: 0; font-size: 19px; line-height: 1.3; color: var(--navy); }
+.regdlg__close { top: 14px; right: 14px; }
+.regdlg__body { overflow-y: auto; padding: 22px 28px 26px; overscroll-behavior: contain; }
+.regdlg .regpanel { margin: 0; }
+.regform__actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.regform .req { color: var(--danger); }
+.regdone { text-align: center; padding: 10px 0; }
+.regdone h3 { margin: 0 0 8px; color: var(--navy); font-size: 20px; }
+.regdone__actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 18px 0 0; }
+.regmore { margin: 24px 0 0; text-align: center; }
+.regbar { display: none; }
+@media (max-width: 640px) {
+  .regdlg { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; margin: 0; }
+  .regdlg__head { padding: 14px 56px 12px 18px; }
+  .regdlg__body { padding: 18px; }
+  .js .regbar { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: rgba(255, 255, 255, .96); box-shadow: 0 -4px 16px rgba(18, 22, 74, .12); }
+  .js .pubevent { padding-bottom: 72px; }
+  .regmore { display: none; }
+}
+/* Questions sur la page d'inscription */
+.qf { margin-bottom: 18px; }
+fieldset.qf { border: 0; padding: 0; min-width: 0; }
+.qf legend { font-weight: 600; font-size: 14px; color: var(--ink); margin-bottom: 8px; padding: 0; }
+.qf .field__label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
+.qf input:not([type=checkbox]):not([type=radio]), .qf select, .qf textarea { width: 100%; box-sizing: border-box; }
+.field__help { display: block; color: var(--muted); font-size: 13px; margin: -2px 0 8px; }
+.qf__options { display: flex; flex-direction: column; gap: 2px; }
+.qf__options .check { margin-bottom: 6px; align-items: flex-start; }
+.qf__options .check input { margin-top: 2px; flex-shrink: 0; }
+.qf__options--inline { flex-direction: row; gap: 24px; }
+.qf__othertext { margin: 0 0 4px 24px; width: calc(100% - 24px) !important; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); font: inherit; font-size: 14px; }
+.qf__othertext:disabled { background: var(--bg); }
+.qf--section { margin: 26px 0 14px; padding-top: 18px; border-top: 1px solid var(--line); }
+.qf--section h3 { margin: 0 0 6px; font-size: 16px; color: var(--navy); }
+.qf--section p { margin: 0; color: var(--ink-2); font-size: 14px; }
+.qf__consent { align-items: flex-start; margin-bottom: 6px; }
+.qf__consent input { margin-top: 2px; flex-shrink: 0; }
+.qf__consenttext { font-size: 13px; color: var(--ink-2); margin-left: 24px; }
+.qf__consenttext p { margin: 0 0 6px; }
+.qf.has-error legend, .qf.has-error .field__label { color: var(--danger); }
+/* 1.8.0 — Exploitation des réponses */
+.answersum__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px 24px; }
+.answersum__item h3 { font-size: 14px; margin: 0 0 8px; color: var(--navy); }
+.table--compact th, .table--compact td { padding: 6px 10px; font-size: 13px; }
+.table .num { text-align: right; white-space: nowrap; }
+.answercols { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 24px 14px; font-size: 13px; color: var(--ink-2); }
+.answercols select { padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); font: inherit; font-size: 13px; max-width: 240px; }
+.answersrow td { background: var(--bg); }
+.answerslist { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px 24px; }
+.answerslist dt { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.answerslist dd { margin: 2px 0 0; font-size: 14px; }
+.qfilter { margin-top: 12px; }
+@media (max-width: 640px) {
+  .qopt { grid-template-columns: 20px minmax(0, 1fr) auto; }
+  .qopt input:not([type=checkbox]):nth-of-type(3) { grid-column: 2 / 3; }
+  .qcopy { margin-left: 0; }
+}
+.regdone h3, .qf--section h3 { text-transform: none; letter-spacing: normal; }
+.qfield__block .hint { margin-top: 8px; }

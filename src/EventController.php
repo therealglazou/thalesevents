@@ -32,14 +32,14 @@ final class EventController
             'title_fr' => '', 'title_en' => '', 'description_fr' => '', 'description_en' => '',
             'location_fr' => '', 'location_en' => '', 'authority_fr' => '', 'authority_en' => '',
             'invitation_type' => 'open', 'validation_mode' => 'none', 'capacity' => null,
-            'registration_deadline' => '', 'is_published' => 0, 'banner_image' => null, 'banner_title' => 0,
+            'registration_deadline' => '', 'is_published' => 0, 'banner_image' => null, 'banner_title' => 0, 'hide_unit' => 0,
         ];
     }
 
     public static function createForm(): void
     {
         Auth::requireLogin();
-        render('events/form', ['e' => self::blank(), 'dates' => [['event_date' => '', 'start_time' => '09:00', 'end_time' => '12:00']], 'allowed' => '', 'sections' => [], 'errors' => []]);
+        render('events/form', ['e' => self::blank(), 'dates' => [['event_date' => '', 'start_time' => '09:00', 'end_time' => '12:00']], 'allowed' => '', 'sections' => [], 'fields' => [], 'errors' => []]);
     }
 
     /** Lit et valide le formulaire d'évènement. Retourne [données, dates, adresses autorisées, erreurs]. */
@@ -146,7 +146,15 @@ final class EventController
         if ($sectionError) {
             $errors['sections'] = $sectionError;
         }
-        return [$d, $dates, $allowed, $allowedText, $errors, $sections];
+
+        // Formulaire d'inscription : champ « Unité » masquable, questions personnalisées
+        $d['hide_unit'] = post('hide_unit') === '1' ? 1 : 0;
+        $existingFields = $existing ? FormFields::forEvent((int) $existing['id']) : [];
+        $usage = $existing ? FormFields::usage((int) $existing['id']) : [];
+        [$fields, $fieldErrors] = FormFields::readEditor($existingFields, $usage);
+        $errors += $fieldErrors;
+        $fields = FormFields::forEditor($fields, $usage);
+        return [$d, $dates, $allowed, $allowedText, $errors, $sections, $fields];
     }
 
     /** Chemin relatif d'une image déposée (null si aucune, false si invalide). */
@@ -232,12 +240,12 @@ final class EventController
     public static function create(): void
     {
         $u = Auth::requireLogin();
-        [$d, $dates, $allowed, $allowedText, $errors, $sections] = self::readForm(null);
+        [$d, $dates, $allowed, $allowedText, $errors, $sections, $fields] = self::readForm(null);
         if ($errors) {
-            render('events/form', ['e' => $d + self::blank(), 'dates' => $dates, 'allowed' => $allowedText, 'sections' => $sections, 'errors' => $errors]);
+            render('events/form', ['e' => $d + self::blank(), 'dates' => $dates, 'allowed' => $allowedText, 'sections' => $sections, 'fields' => $fields, 'errors' => $errors]);
             return;
         }
-        $id = Db::tx(static function () use ($d, $dates, $allowed, $sections, $u) {
+        $id = Db::tx(static function () use ($d, $dates, $allowed, $sections, $fields, $u) {
             $cols = array_keys($d);
             $id = Db::insert(
                 'INSERT INTO events (' . implode(',', $cols) . ', public_token, created_by, created_at) VALUES (' . str_repeat('?,', count($cols)) . '?,?,?)',
@@ -247,6 +255,7 @@ final class EventController
             self::saveDates($id, $dates);
             self::saveAllowed($id, $d['invitation_type'], $allowed);
             EventRepo::saveSections($id, $sections);
+            FormFields::save($id, $fields);
             return $id;
         });
         flash('success', __('Évènement créé. Mettez-le en ligne pour pouvoir envoyer les invitations.'));
@@ -282,8 +291,24 @@ final class EventController
             Db::all('SELECT id, email, first_name, last_name, role FROM users ORDER BY last_name, first_name'),
             static fn($u) => !in_array($u['id'], $creatorIds)
         );
+        $fields = FormFields::forEvent((int) $e['id']);
+        $usage = FormFields::usage((int) $e['id']);
+        $inputs = FormFields::inputs($fields);
+        // Colonnes de réponses affichées dans la liste des inscriptions (2 au plus)
+        $cols = array_values(array_filter(array_map('intval', (array) ($_GET['cols'] ?? [])), static fn($c) => in_array($c, array_column($inputs, 'id'), true)));
+        $copySources = array_values(array_filter(
+            Db::all('SELECT e.id, e.title_fr, (SELECT COUNT(*) FROM event_fields f WHERE f.event_id = e.id) AS n FROM events e ORDER BY e.created_at DESC'),
+            static fn($r) => (int) $r['n'] > 0 && (int) $r['id'] !== (int) $e['id'] && Auth::canManageEvent((int) $r['id'])
+        ));
         render('events/show', $extra + [
             'e'             => $e,
+            'fields'        => FormFields::forEditor($fields, $usage),
+            'inputs'        => $inputs,
+            'answers'       => FormFields::answersForEvent((int) $e['id']),
+            'summary'       => FormFields::summary((int) $e['id'], $fields),
+            'answerCols'    => array_slice(array_unique($cols), 0, 2),
+            'filterChoices' => FormFields::filterChoices($fields),
+            'copySources'   => $copySources,
             'tab'           => $tab,
             'dates'         => array_map(static fn($d) => ['event_date' => $d['event_date'], 'start_time' => substr($d['start_time'], 0, 5), 'end_time' => substr($d['end_time'], 0, 5)], $dates),
             'allowed'       => $allowed,
@@ -300,18 +325,19 @@ final class EventController
     public static function update(string $id): void
     {
         $e = self::load($id);
-        [$d, $dates, $allowed, $allowedText, $errors, $sections] = self::readForm($e);
+        [$d, $dates, $allowed, $allowedText, $errors, $sections, $fields] = self::readForm($e);
         if ($errors) {
             flash('error', __('Le formulaire contient des erreurs.'));
-            self::show($id, ['tab' => 'details', 'formE' => $d + $e, 'formDates' => $dates, 'formAllowed' => $allowedText, 'formSections' => $sections, 'errors' => $errors]);
+            self::show($id, ['tab' => 'details', 'formE' => $d + $e, 'formDates' => $dates, 'formAllowed' => $allowedText, 'formSections' => $sections, 'formFields' => $fields, 'errors' => $errors]);
             return;
         }
-        Db::tx(static function () use ($d, $dates, $allowed, $sections, $e) {
+        Db::tx(static function () use ($d, $dates, $allowed, $sections, $fields, $e) {
             $set = implode(', ', array_map(static fn($c) => "$c = ?", array_keys($d)));
             Db::exec("UPDATE events SET $set, updated_at = ? WHERE id = ?", [...array_values($d), now(), $e['id']]);
             self::saveDates((int) $e['id'], $dates);
             self::saveAllowed((int) $e['id'], $d['invitation_type'], $allowed);
             EventRepo::saveSections((int) $e['id'], $sections);
+            FormFields::save((int) $e['id'], $fields);
         });
         flash('success', __('Évènement enregistré.'));
         redirect('events/' . $e['id']);
@@ -454,11 +480,15 @@ final class EventController
         $body = HtmlSanitizer::clean($_POST['body'] ?? '');
         [$emails, $invalid, $err] = self::recipients();
         $groups = (array) ($_POST['groups'] ?? []);
-        if (in_array('confirmed', $groups, true)) {
-            $emails = array_merge($emails, array_column(Db::all("SELECT email FROM registrations WHERE event_id = ? AND status = 'confirmed'", [$e['id']]), 'email'));
-        }
-        if (in_array('pending', $groups, true)) {
-            $emails = array_merge($emails, array_column(Db::all("SELECT email FROM registrations WHERE event_id = ? AND status = 'pending'", [$e['id']]), 'email'));
+        // Filtre facultatif « ayant répondu X à la question Y » : s'applique aux inscrits confirmés et aux demandes en attente
+        $filter = post('answer_filter');
+        $filter = isset(FormFields::filterChoices(FormFields::forEvent((int) $e['id']))[$filter]) ? $filter : '';
+        foreach (['confirmed', 'pending'] as $st) {
+            if (in_array($st, $groups, true)) {
+                $emails = array_merge($emails, $filter !== ''
+                    ? FormFields::emailsMatching((int) $e['id'], $filter, $st)
+                    : array_column(Db::all('SELECT email FROM registrations WHERE event_id = ? AND status = ?', [$e['id'], $st]), 'email'));
+            }
         }
         if (in_array('noresponse', $groups, true)) {
             $emails = array_merge($emails, array_column(EventRepo::nonResponders((int) $e['id']), 'email'));
@@ -470,7 +500,7 @@ final class EventController
         }
         if ($problem) {
             flash('error', $problem);
-            self::show($id, ['tab' => 'communication', 'mailOld' => ['subject' => $subject, 'body' => $body, 'emails' => post('emails'), 'groups' => $groups]]);
+            self::show($id, ['tab' => 'communication', 'mailOld' => ['subject' => $subject, 'body' => $body, 'emails' => post('emails'), 'groups' => $groups, 'answer_filter' => $filter]]);
             return;
         }
         set_time_limit(0);
@@ -545,15 +575,61 @@ final class EventController
         fwrite($out, "\xEF\xBB\xBF");
         $cell = static fn($v) => preg_match('/^[=+\-@\t\r]/', (string) $v) ? "'" . $v : (string) $v; // anti-injection de formules
         $sep = Lang::isEn() ? ',' : ';'; // séparateur attendu par Excel selon la langue
-        fputcsv($out, [__('Nom'), __('Prénom'), __('Unité'), __('Adresse e-mail'), __('Statut'), __('Date de la demande'), __('Date de confirmation')], $sep);
+        $inputs = FormFields::inputs(FormFields::forEvent((int) $e['id']));
+        $answers = FormFields::answersForEvent((int) $e['id']);
+        fputcsv($out, array_map($cell, array_merge([__('Nom'), __('Prénom'), __('Unité'), __('Adresse e-mail'), __('Statut'), __('Date de la demande'), __('Date de confirmation')],
+            array_column($inputs, 'label_fr'))), $sep);
         foreach ($rows as $r) {
-            fputcsv($out, array_map($cell, [
+            $extra = array_map(static fn($f) => $answers[(int) $r['id']][$f['id']]['display'] ?? '', $inputs);
+            fputcsv($out, array_map($cell, array_merge([
                 $r['last_name'], $r['first_name'], $r['unit'], $r['email'],
                 $r['status'] === 'confirmed' ? __('Confirmée') : __('En attente'),
                 fmt_datetime($r['created_at']), $r['confirmed_at'] ? fmt_datetime($r['confirmed_at']) : '',
-            ]), $sep);
+            ], $extra)), $sep);
         }
         fclose($out);
+    }
+
+    // ------------------------------------------------------------------ questions du formulaire d'inscription
+
+    /** Copie les questions d'un autre évènement à la suite des questions existantes. */
+    public static function copyFields(string $id): void
+    {
+        $e = self::load($id);
+        $from = (int) post('from');
+        if (!$from || $from === (int) $e['id'] || !EventRepo::find($from) || !Auth::canManageEvent($from)) {
+            flash('error', __('Évènement source introuvable.'));
+            redirect('events/' . $e['id']);
+        }
+        $n = Db::tx(static fn() => FormFields::copy($from, (int) $e['id']));
+        flash($n ? 'success' : 'warning', $n ? __('%d question(s) copiée(s) à la suite du formulaire.', $n) : __('Aucune question copiée : le formulaire compte déjà %d questions.', FormFields::MAX_FIELDS));
+        redirect('events/' . $e['id']);
+    }
+
+    /** Aperçu du formulaire d'inscription d'après le formulaire d'édition en cours (sans rien enregistrer). */
+    public static function previewForm(): void
+    {
+        Auth::requireLogin();
+        $existing = [];
+        $eid = (int) post('event_id');
+        if ($eid && Auth::canManageEvent($eid)) {
+            $existing = FormFields::forEvent($eid);
+        }
+        [$fields] = FormFields::readEditor($existing, []);
+        foreach ($fields as $i => &$f) {
+            $f['id'] = $i + 1; // identifiants factices : l'aperçu n'envoie rien
+        }
+        unset($f);
+        $hideUnit = post('hide_unit') === '1';
+        $html = '';
+        foreach (['fr', 'en'] as $l) {
+            $html .= '<section class="formpreview" data-preview-lang="' . $l . '" lang="' . $l . '"' . ($l === 'en' ? ' hidden' : '') . '>'
+                . View::partial('public/_regform', ['fields' => $fields, 'lang' => $l, 'old' => [], 'fieldErrors' => [], 'hideUnit' => $hideUnit,
+                    'action' => '#', 'preview' => true, 'e' => ['validation_mode' => post('validation_mode') === 'creator' ? 'creator' : 'none']])
+                . '</section>';
+        }
+        header('Content-Type: text/html; charset=utf-8');
+        echo $html;
     }
 
     // ------------------------------------------------------------------ images du texte riche

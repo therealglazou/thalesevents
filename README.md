@@ -29,6 +29,8 @@ PHP 8.1+ · MySQL 5.7+ / MariaDB 10.4+ · no external dependencies (no Composer,
   - several Creators per event;
   - an optional **banner image**, used as the background of the title banner on the registration page, and an **Include the event title in the banner** option (unchecked by default: the title then appears just below the banner);
   - up to 16 **information tabs** (title and rich text, in French and English). Creators add them in both languages at once, reorder them by long-press and drag, and edit them in an accordion. They appear as tabs on the registration page, after the description.
+- **Custom registration questions**: each event can add up to 20 questions to its registration form — single choice, drop-down list, multiple choice, yes/no, short and long text, number, date, consent and section headings — in French and English, reordered by drag and drop, with a live preview and copy from another event. Answers appear in the registration list (expandable rows, optional columns, per-option counts), the CSV export and the confirmation emails, and can filter the recipients of a message. The Unit field can be turned off per event.
+- **Registration dialog**: the registration page shows a **Register** button that opens the whole form in a centered, scrollable dialog with a close button.
 - **Add to calendar**: the registration page has an **Add to my calendar** button next to the dates, which downloads an iCalendar (.ics) file with the whole event.
 - **Google Maps in rich texts**: a red map-marker button in every rich-text toolbar asks for an address and inserts a small static map plus an **Open in Google Maps** button. The server fetches the map with a Maps Static API key set by an Administrator (Administration › Google Maps), so the key stays private.
 - **Saved rich texts**: every rich-text area has a **⇄** menu to save its whole content, with its formatting, to your account, and to insert a saved text at the cursor later.
@@ -155,7 +157,7 @@ Emails to invitees always use the event's language.
 
 ## Tests
 
-`php tests/e2e.php http://localhost:8080` runs 132 end-to-end checks (the Google Maps fetch is checked against a local stand-in when `TE_FAKE_MAPS=1`). It needs a **fresh** instance with the connector in "Local log" mode.
+`php tests/e2e.php http://localhost:8080` runs 164 end-to-end checks (the Google Maps fetch is checked against a local stand-in when `TE_FAKE_MAPS=1`). It needs a **fresh** instance with the connector in "Local log" mode.
 
 ## Documentation
 

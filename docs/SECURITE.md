@@ -46,6 +46,13 @@ Ce document prépare l'étude de cybersécurité prévue à chaque version. Il l
 - **Textes sauvegardés** (`/snippets`) : API JSON réservée aux comptes connectés (401 sinon), protégée par le jeton CSRF ; chaque requête est restreinte à `user_id` = utilisateur connecté (lecture, remplacement et suppression d'un texte d'autrui impossibles : 404). HTML filtré par `HtmlSanitizer` à la sauvegarde **et** à l'import ; 200 textes et 1 Mo maximum par texte.
 - **Onglets d'informations** : titres échappés, textes filtrés par `HtmlSanitizer`, 16 onglets maximum contrôlés côté serveur ; clés de formulaire validées (`[a-z0-9]{1,24}`).
 
+## Nouveautés 1.8.0
+- **Réponses aux questions** : revalidées côté serveur (type, option existante et non masquée, nombre de choix, longueur, format, bornes) ; affichées toujours échappées ; texte de consentement filtré par `HtmlSanitizer`.
+- **CSV** : les cellules de réponses passent par la même neutralisation des formules (`=`, `+`, `-`, `@`) que les autres colonnes.
+- **Limites** : 20 questions par évènement, 20 options (50 pour une liste), libellés de 200 caractères, réponses de 2 000 caractères au plus.
+- **Accès** : questions, aperçu et copie réservés aux Créateurs de l'évènement (copie : uniquement depuis un évènement dont l'utilisateur est aussi Créateur).
+- **Données personnelles** : un rappel invite à ne demander que le nécessaire et à éviter les données sensibles.
+
 ## Nouveautés 1.7.4
 - **Fichier ICS** : servi uniquement pour un évènement en ligne ; valeurs échappées selon la RFC 5545.
 - **Cartes Google Maps** : clé API chiffrée en base (AES-256-GCM, comme les secrets Exchange), jamais réaffichée ni envoyée au navigateur ; appel sortant uniquement vers l'adresse fixe de la Maps Static API, sans redirection, réponse limitée à 5 Mo et vérifiée comme image avant enregistrement ; 60 cartes par heure et par compte ; l'adresse saisie est insérée par le DOM (jamais comme HTML) ; le filtre HTML n'autorise que les classes `te-map`, `te-map__img`, `te-map__btn`.

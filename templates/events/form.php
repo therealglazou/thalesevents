@@ -4,6 +4,6 @@
 </div>
 <?php if ($errors): ?><div class="alert alert--error"><?= e(__("Le formulaire contient des erreurs : vérifiez les champs signalés (y compris dans l'onglet English).")) ?></div><?php endif; ?>
 <section class="card">
-  <?= View::partial('events/_form', ['e' => $e, 'dates' => $dates, 'allowed' => $allowed, 'sections' => $sections, 'errors' => $errors,
+  <?= View::partial('events/_form', ['e' => $e, 'dates' => $dates, 'allowed' => $allowed, 'sections' => $sections, 'fields' => $fields, 'copySources' => [], 'errors' => $errors,
       'action' => url('events/new'), 'submit' => __("Créer l'évènement"), 'cancel' => url('events')]) ?>
 </section>

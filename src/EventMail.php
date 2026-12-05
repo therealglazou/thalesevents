@@ -38,6 +38,7 @@ final class EventMail
             'kicker'     => I18n::t('mail_' . $key . '_subj', $lang),
             'intro'      => sprintf(I18n::t('mail_' . $key . '_body', $lang), e($reg['first_name'] . ' ' . $reg['last_name'])),
             'details'    => true,
+            'recap'      => $kind === 'unconfirmed' ? [] : FormFields::recap(FormFields::forEvent((int) $e['id']), FormFields::answersForRegistration((int) $reg['id']), $lang),
             'cta_label'  => I18n::t('mail_view', $lang),
             'cta_url'    => EventRepo::publicUrl($e, $lang),
             'other_url'  => null,

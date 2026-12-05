@@ -511,6 +511,150 @@ check('Carte conservée par le filtre HTML (classes autorisées seulement)', str
 $admin->get('/admin/maps');
 $admin->post('/admin/maps', ['api_key' => '', 'api_key_clear' => '1']);
 
+echo "Questions du formulaire d'inscription (1.8.0)\n";
+$qform = array_merge($form, ['title_fr' => 'Séminaire Questions', 'title_en' => 'Questions Seminar', 'invitation_type' => 'open', 'allowed_emails' => '',
+    'validation_mode' => 'none', 'capacity' => '50', 'hide_unit' => '1',
+    'fields_order' => ['nmeal', 'nsec', 'nwork', 'npark', 'nphone', 'nguests', 'narrive', 'nnotes', 'nsite', 'nphoto'],
+    'fields' => [
+        'nmeal' => ['type' => 'radio', 'required' => '1', 'label_fr' => 'Repas', 'label_en' => 'Meal', 'help_fr' => 'Déjeuner du midi', 'other' => '1',
+            'opt_order' => ['nv', 'np', 'ns'], 'opts' => ['nv' => ['fr' => 'Végétarien', 'en' => 'Vegetarian'], 'np' => ['fr' => 'Sans porc', 'en' => 'No pork'], 'ns' => ['fr' => 'Standard', 'en' => '']]],
+        'nsec' => ['type' => 'section', 'label_fr' => 'Logistique', 'help_fr' => 'Pour organiser votre venue.', 'required' => '1'],
+        'nwork' => ['type' => 'checkbox', 'label_fr' => 'Ateliers', 'max_choices' => '2', 'opt_order' => ['na', 'nb', 'nc'],
+            'opts' => ['na' => ['fr' => 'IA'], 'nb' => ['fr' => 'Cyber'], 'nc' => ['fr' => 'Spatial']]],
+        'npark' => ['type' => 'yesno', 'required' => '1', 'label_fr' => 'Parking nécessaire ?', 'label_en' => 'Parking needed?'],
+        'nphone' => ['type' => 'text', 'label_fr' => 'Téléphone', 'format' => 'tel', 'maxlen' => '30'],
+        'nguests' => ['type' => 'number', 'label_fr' => "Nombre d'accompagnants", 'num_min' => '0', 'num_max' => '2'],
+        'narrive' => ['type' => 'date', 'label_fr' => "Date d'arrivée", 'date_min' => date('Y-m-d', strtotime('+19 days')), 'date_max' => date('Y-m-d', strtotime('+21 days'))],
+        'nnotes' => ['type' => 'textarea', 'label_fr' => 'Questions pour les intervenants', 'maxlen' => '500'],
+        'nsite' => ['type' => 'select', 'label_fr' => 'Site', 'opt_order' => ['m', 'n'], 'opts' => ['m' => ['fr' => 'Meudon'], 'n' => ['fr' => 'Nice']]],
+        'nphoto' => ['type' => 'consent', 'label_fr' => "J'accepte d'être pris en photo", 'label_en' => 'I agree to be photographed', 'consent_fr' => '<p>Voir la <a href="https://example.com/rgpd">politique</a><script>x()</script></p>'],
+    ]]);
+$bad = $qform;
+$bad['fields']['nmeal']['label_fr'] = '';
+$bad['fields']['nwork']['opts'] = ['na' => ['fr' => 'IA']];
+$bad['fields']['nwork']['opt_order'] = ['na'];
+$bob->get('/events/new');
+$bob->post('/events/new', $bad);
+check('Questions invalides refusées (libellé, options)', str_contains($bob->body, 'libellé en français est obligatoire') && str_contains($bob->body, 'au moins deux options') && str_contains($bob->body, 'data-qfield="nmeal"'));
+$tooMany = $qform;
+for ($i = 0; $i < 21; $i++) { $tooMany['fields_order'][] = "nx$i"; $tooMany['fields']["nx$i"] = ['type' => 'text', 'label_fr' => "Q$i"]; }
+$bob->post('/events/new', $tooMany);
+check('Plus de 20 questions refusé', str_contains($bob->body, '20 questions au maximum'));
+$bob->get('/events/new');
+$bob->post('/events/new', $qform);
+check('Évènement avec questions créé', str_contains($bob->body, 'Évènement créé'), $bob->body);
+preg_match('#/events/(\d+)/publish#', $bob->body, $m);
+$qid = $m[1] ?? '0';
+check('Questions relues dans l\'ordre', substr_count($bob->body, 'data-qfield="f') === 10 && strpos($bob->body, 'value="Repas"') < strpos($bob->body, 'value="Ateliers"')
+    && str_contains($bob->body, 'name="hide_unit" value="1" checked'));
+preg_match_all('#data-qfield="f(\d+)"#', $bob->body, $mm);
+[$fMeal, $fSec, $fWork, $fPark, $fPhone, $fGuests, $fArrive, $fNotes, $fSite, $fPhoto] = array_map('intval', $mm[1]);
+$bob->post("/events/$qid/publish", []);
+$bob->get("/events/$qid?tab=invitations");
+preg_match('#/e/([A-Za-z0-9]{24})#', $bob->body, $m);
+$qtok = $m[1] ?? '';
+$q = new Client($base);
+$q->get("/e/$qtok?lang=fr");
+check('Page d\'inscription : bouton « Inscription » et fenêtre', str_contains($q->body, 'data-reg-open') && str_contains($q->body, 'id="inscription"') && str_contains($q->body, 'data-title="Inscription · Séminaire Questions"'));
+check('Questions affichées dans l\'ordre, unité masquée', str_contains($q->body, "name=\"q[$fMeal]\"") && strpos($q->body, 'Repas') < strpos($q->body, 'Logistique')
+    && strpos($q->body, 'Logistique') < strpos($q->body, 'Ateliers') && !str_contains($q->body, 'name="unit"') && str_contains($q->body, 'Les champs marqués * sont obligatoires'));
+check('Consentement : texte filtré', str_contains($q->body, 'href="https://example.com/rgpd"') && !str_contains($q->body, 'x()'));
+$q->get("/e/$qtok?lang=en");
+check('Questions en anglais (repli sur le français)', str_contains($q->body, '>Meal <span') && str_contains($q->body, 'Vegetarian') && str_contains($q->body, 'Standard') && str_contains($q->body, 'Ateliers'));
+$q->get("/e/$qtok?lang=fr");
+$base_reg = ['first_name' => 'Gaëlle', 'last_name' => 'Questions', 'email' => 'gaelle@thales.test', 'website' => ''];
+$q->post("/e/$qtok?lang=fr", $base_reg + ['q' => [$fWork => ['__bad', (string) 0], $fPhone => 'abc', $fGuests => '5', $fArrive => '2000-01-01'], 'q_other' => []]);
+check('Réponses invalides : 422 et messages par question', $q->status === 422 && str_contains($q->body, 'Cette question est obligatoire') && str_contains($q->body, 'Choix invalide')
+    && str_contains($q->body, 'Numéro de téléphone invalide') && str_contains($q->body, 'La valeur maximale est 2') && str_contains($q->body, 'Date au plus tôt')
+    && str_contains($q->body, "Cochez cette case pour vous inscrire") && str_contains($q->body, 'data-open'));
+check('Saisies conservées après erreur', str_contains($q->body, 'value="Gaëlle"') && str_contains($q->body, 'value="abc"'));
+preg_match_all('#name="q\[' . $fWork . '\]\[\]" value="([a-f0-9]{8})"#', $q->body, $wo);
+preg_match_all('#name="q\[' . $fMeal . '\]" value="([a-f0-9]{8})"#', $q->body, $mo);
+preg_match_all('#<option value="([a-f0-9]{8})"#', $q->body, $so);
+$q->post("/e/$qtok?lang=fr", $base_reg + ['q' => [$fMeal => '__other', $fWork => [$wo[1][0], $wo[1][1], $wo[1][2]], $fPark => '1', $fPhoto => '1'], 'q_other' => [$fMeal => '']]);
+check('« Autre » sans précision et 3 ateliers sur 2 refusés', $q->status === 422 && str_contains($q->body, 'Précisez votre réponse') && str_contains($q->body, 'au plus 2'));
+$q->post("/e/$qtok?lang=fr", $base_reg + ['q' => [$fMeal => '__other', $fWork => [$wo[1][0], $wo[1][2]], $fPark => '0', $fPhone => '+33 1 23 45 67 89',
+    $fGuests => '1', $fArrive => date('Y-m-d', strtotime('+20 days')), $fNotes => "Ligne 1\nLigne 2", $fSite => $so[1][1], $fPhoto => '1'], 'q_other' => [$fMeal => 'Sans gluten']]);
+check('Inscription avec réponses : résultat dans la fenêtre', str_contains($q->body, 'Votre inscription est confirmée') && str_contains($q->body, 'class="regdone"') && str_contains($q->body, 'data-open')
+    && str_contains($q->body, "/e/$qtok/calendar"), $q->body);
+$q->post("/e/$qtok?lang=en", ['first_name' => 'Hugo', 'last_name' => 'Min', 'email' => 'hugo@thales.test', 'website' => '', 'q' => [$fMeal => $mo[1][0], $fPark => '1', $fPhoto => '1']]);
+check('Seconde inscription (réponses minimales)', str_contains($q->body, 'Your registration is confirmed'));
+if ($dir = getenv('TE_MAIL_DIR')) {
+    $files = glob(rtrim($dir, '/') . '/*.eml') ?: [];
+    usort($files, static fn($a, $b) => filemtime($a) <=> filemtime($b) ?: strcmp($a, $b));
+    $dec = '';
+    foreach (array_slice($files, -12) as $file) {
+        $raw = (string) file_get_contents($file);
+        preg_match_all('/Content-Transfer-Encoding: base64\r?\n\r?\n([A-Za-z0-9+\/=\r\n]+)/', $raw, $parts);
+        foreach ($parts[1] as $p) { $dec .= base64_decode(preg_replace('/\s+/', '', $p)) . "\n"; }
+        $dec .= quoted_printable_decode($raw);
+    }
+    check('Mail de confirmation : récapitulatif des réponses', str_contains($dec, 'Vos réponses') && str_contains($dec, 'Autre : Sans gluten') && str_contains($dec, 'Parking'));
+}
+$bob->get("/events/$qid?tab=registrations");
+check('Synthèse des réponses', str_contains($bob->body, 'class="card answersum"') && preg_match('#Végétarien</td><td class="num"><strong>1</strong>#', $bob->body) === 1
+    && preg_match('#Autre</td><td class="num"><strong>1</strong>#', $bob->body) === 1);
+check('Réponses dépliables dans la liste', str_contains($bob->body, 'data-answers-toggle') && str_contains($bob->body, 'Autre : Sans gluten') && str_contains($bob->body, 'IA ; Spatial'));
+$bob->get("/events/$qid?tab=registrations&cols[]=$fMeal&cols[]=$fPark");
+check('Deux questions affichées en colonnes', str_contains($bob->body, '<th data-sort="text">Repas</th>') && str_contains($bob->body, '<th data-sort="text">Parking nécessaire ?</th>') && str_contains($bob->body, '<td>Non</td>'));
+$bob->get("/events/$qid/export");
+check('CSV : une colonne par question (sans les titres de section)', str_contains($bob->body, ';Repas;Ateliers;"Parking nécessaire ?";Téléphone;') && !str_contains($bob->body, 'Logistique')
+    && str_contains($bob->body, '"Autre : Sans gluten";"IA ; Spatial";Non;') && str_contains($bob->body, "'+33 1 23 45 67 89"), $bob->body);
+$bob->get("/events/$qid?tab=communication");
+check('Communication : filtre par réponse', str_contains($bob->body, 'name="answer_filter"') && str_contains($bob->body, "value=\"$fPark:1\""));
+$bob->post("/events/$qid/mail", ['subject' => 'Parking', 'body' => '<p>Badge parking</p>', 'groups' => ['confirmed'], 'emails' => '', 'answer_filter' => "$fPark:1"]);
+check('Mail filtré : seuls les inscrits ayant répondu Oui', str_contains($bob->body, '1 message(s) envoyé(s)'));
+// Règles de modification après réponses
+$bob->get("/events/$qid");
+$edit2 = $qform;
+$edit2['fields_order'] = array_map(static fn($i) => "f$i", [$fPark, $fMeal, $fSec, $fWork, $fPhone, $fGuests, $fArrive, $fNotes, $fSite, $fPhoto]);
+$edit2['fields'] = [];
+foreach ($qform['fields'] as $k => $v) { $edit2['fields']['f' . ['nmeal' => $fMeal, 'nsec' => $fSec, 'nwork' => $fWork, 'npark' => $fPark, 'nphone' => $fPhone, 'nguests' => $fGuests, 'narrive' => $fArrive, 'nnotes' => $fNotes, 'nsite' => $fSite, 'nphoto' => $fPhoto][$k]] = $v; }
+$mealOpts = [$mo[1][0] => ['fr' => 'Végétarien'], $mo[1][1] => ['fr' => 'Sans porc'], $mo[1][2] => ['fr' => 'Standard']];
+$edit2['fields']["f$fMeal"]['opts'] = $mealOpts;
+$edit2['fields']["f$fMeal"]['opt_order'] = array_keys($mealOpts);
+$edit2['fields']["f$fWork"]['opts'] = [$wo[1][0] => ['fr' => 'IA'], $wo[1][1] => ['fr' => 'Cyber'], $wo[1][2] => ['fr' => 'Spatial']];
+$edit2['fields']["f$fWork"]['opt_order'] = [$wo[1][0], $wo[1][1], $wo[1][2]];
+$edit2['fields']["f$fSite"]['opts'] = [$so[1][0] => ['fr' => 'Meudon'], $so[1][1] => ['fr' => 'Nice']];
+$edit2['fields']["f$fSite"]['opt_order'] = [$so[1][0], $so[1][1]];
+$try = $edit2;
+unset($try['fields']["f$fMeal"]['opts'][$mo[1][0]]);
+$try['fields']["f$fMeal"]['opt_order'] = [$mo[1][1], $mo[1][2]];
+$bob->post("/events/$qid", $try);
+check('Option déjà choisie : suppression refusée', str_contains($bob->body, 'a déjà été choisie (1 fois)'));
+$try = $edit2;
+$try['fields']["f$fMeal"]['opts'][$mo[1][0]]['hidden'] = '1';
+$try['fields']["f$fPark"]['type'] = 'text';
+$bob->get("/events/$qid");
+$bob->post("/events/$qid", $try);
+check('Option masquée et ordre changé enregistrés', str_contains($bob->body, 'Évènement enregistré'), $bob->body);
+$bob->get("/events/$qid");
+check('Type d\'une question ayant des réponses inchangé', str_contains($bob->body, "name=\"fields[f$fPark][type]\" value=\"yesno\"") && strpos($bob->body, 'value="Parking nécessaire ?"') < strpos($bob->body, 'value="Repas"'));
+$q->get("/e/$qtok?lang=fr");
+check('Option masquée plus proposée, ordre du formulaire suivi', !str_contains($q->body, 'Végétarien') && strpos($q->body, 'Parking nécessaire') < strpos($q->body, 'Repas'));
+$bob->get("/events/$qid?tab=registrations");
+check('Option masquée conservée dans la synthèse', str_contains($bob->body, 'Végétarien (masquée)'));
+// Aperçu et copie
+$bob->get("/events/$qid");
+$bob->post('/events/form-preview', $qform + ['event_id' => $qid]);
+check('Aperçu du formulaire (FR et EN, sans envoi possible)', str_contains($bob->body, 'data-preview-lang="fr"') && str_contains($bob->body, 'data-preview-lang="en"') && str_contains($bob->body, 'Vegetarian')
+    && str_contains($bob->body, 'ce formulaire ne peut pas être envoyé') && !str_contains($bob->body, 'name="_csrf"'));
+$bob->get("/events/$eid");
+check('Copie des questions proposée', str_contains($bob->body, "formaction=\"$base/events/$eid/fields/copy\"") || str_contains($bob->body, "/events/$eid/fields/copy"));
+$bob->post("/events/$eid/fields/copy", ['from' => $qid]);
+check('Questions copiées à la suite', str_contains($bob->body, '10 question(s) copiée(s)') && substr_count($bob->body, 'data-qfield="f') === 10, $bob->body);
+$bob->post("/events/$eid/fields/copy", ['from' => $qid]);
+$bob->post("/events/$eid/fields/copy", ['from' => $qid]);
+check('Copie limitée à 20 questions', substr_count($bob->body, 'data-qfield="f') === 20 && str_contains($bob->body, 'compte déjà 20'));
+$heidi->get("/events/$qid");
+check('Questions d\'un évènement d\'autrui inaccessibles', $heidi->status === 403);
+// Suppression d'une question avec ses réponses (le formulaire de l'évènement source est vidé de ses copies)
+$bob->get("/events/$eid");
+$bob->post("/events/$eid", array_merge($edit, ['fields_order' => [], 'fields' => []]));
+check('Questions supprimées', str_contains($bob->body, 'Évènement enregistré'));
+$bob->get("/events/$eid");
+check('Formulaire sans question', !str_contains($bob->body, 'data-qfield="f'));
+
 echo "Mise en ligne\n";
 $heidi->post("/events/$eid/unpublish", []);
 $v3->get("/e/$token");

@@ -1,6 +1,6 @@
 # ThalesEvents - Spécification fonctionnelle
 
-*Version 1.7.4 — 3 décembre 2026. Ce document reprend la spécification initiale et y intègre les évolutions décidées depuis.*
+*Version 1.8.0 — 5 décembre 2026. Ce document reprend la spécification initiale et y intègre les évolutions décidées depuis.*
 
 Le produit est un outil, disponible en SaaS, de création et de gestion d'évènements de type séminaire ou webinar.
 
@@ -107,6 +107,7 @@ Tout évènement dispose des caractéristiques suivantes :
 - un ou plusieurs Créateur(s)
 - une description optionnelle en une ligne de l'autorité invitante
 - un type de validation d'inscription : "sans validation" ou "validation par un Créateur"
+- un formulaire d'inscription, complété si besoin de questions propres à l'évènement (voir la section Formulaire d'inscription)
 
 Le titre, la description, le lieu et l'autorité invitante se saisissent en français et en anglais. Seul le titre en français est obligatoire : la version anglaise est entièrement optionnelle. Tout champ laissé vide en anglais est remplacé par sa version française sur la page d'inscription et dans les mails.
 
@@ -156,20 +157,73 @@ Un Créateur doit pouvoir changer l'ordre de ces zones, par clic long/déplaceme
 
 Le texte riche de chacune de ces zones sera repris sur la page d'inscription de l'évènement sous forme d'onglet dont le titre sera le titre de la zone. La description de l'évènement constitue alors le premier onglet, intitulé « Présentation » (« Overview » en anglais) ; un onglet dont le titre ou le texte anglais n'est pas renseigné reprend le contenu français sur la page anglaise.
 
+## Formulaire d'inscription
+
+Le formulaire d'inscription demande toujours le prénom, le nom, l'unité et l'adresse mail. Une case de la vue Détails permet de ne pas demander l'unité pour un évènement donné.
+
+Chaque évènement peut en outre ajouter à son formulaire jusqu'à 20 questions de son choix, affichées après ces champs. Sans question ajoutée, le formulaire reste limité aux champs fixes. Dix types de questions sont proposés ; tous ont un libellé, un texte d'aide facultatif et une case « Réponse obligatoire » :
+
+| Type | Affichage sur le formulaire | Réglages propres |
+| --- | --- | --- |
+| Choix unique | Boutons radio | 2 à 20 options ; option « Autre (précisez) » facultative, avec une zone de saisie |
+| Choix unique (liste) | Liste déroulante | 2 à 50 options |
+| Choix multiples | Cases à cocher | 2 à 20 options ; nombre minimal et maximal de choix ; option « Autre (précisez) » facultative |
+| Oui / Non | Deux boutons radio | — |
+| Texte court | Champ d'une ligne | Longueur maximale (200 au plus) ; format libre, numéro de téléphone ou adresse mail |
+| Texte long | Zone de texte de plusieurs lignes | Longueur maximale (2 000 au plus) |
+| Nombre | Champ numérique | Minimum, maximum, nombres entiers ou décimaux |
+| Date | Sélecteur de date | Date au plus tôt et au plus tard |
+| Consentement | Une case à cocher et un texte (pouvant contenir un lien) | Toujours obligatoire |
+| Titre de section | Un intertitre et un texte de présentation, sans saisie | — |
+
+Les libellés, textes d'aide et options se saisissent en français et, de façon facultative, en anglais ; un libellé anglais vide est remplacé par sa version française.
+
+Les questions se gèrent dans la vue Détails, dans une partie « Formulaire d'inscription » :
+
+- un bouton « Ajouter une question » ouvre la liste des dix types ; la question est créée à la fin de la liste ;
+- chaque ligne de la liste montre le type, le libellé et la mention « obligatoire » ; un clic l'ouvre pour la modifier, en mode accordéon : une seule question est ouverte à la fois ;
+- le Créateur change l'ordre des questions à tout moment, par appui long puis glisser-déposer (souris ou doigt), ou au clavier avec Alt + flèche haut / bas. L'ordre de la liste est celui du formulaire d'inscription ;
+- les options d'une question à choix se réordonnent de la même façon ; coller plusieurs lignes dans une option crée une option par ligne ;
+- un bouton « Aperçu du formulaire » montre le formulaire tel que le verra l'invité, en français et en anglais, d'après les réglages en cours ;
+- les questions d'un autre évènement dont le Créateur a la charge peuvent être copiées à la suite des questions existantes.
+
+Une question qui a déjà reçu des réponses ne peut plus être modifiée d'une façon qui rendrait ces réponses fausses :
+
+| Situation | Règle |
+| --- | --- |
+| Corriger un libellé, un texte d'aide ou une traduction | Toujours permis |
+| Ajouter une question ou une option | Permis ; les inscrits existants n'ont pas de réponse à la nouvelle question |
+| Rendre une question obligatoire | Permis ; ne s'applique qu'aux nouvelles inscriptions |
+| Supprimer une option déjà choisie | Refusé ; l'option peut être masquée : elle n'est plus proposée, mais reste dans les réponses |
+| Changer le type d'une question ayant des réponses | Refusé |
+| Supprimer une question ayant des réponses | Permis après une confirmation indiquant le nombre de réponses perdues |
+
 ## Gestion des inscriptions
 
 La vue d'un évènement par un Créateur permet également de lister toutes les inscriptions, qu'elles doivent être validées ou pas.
 Dans le cas d'un évènement avec "validation par un Créateur", tout Créateur de l'évènement peut confirmer une demande d'inscription, dé-confirmer une demande d'inscription et supprimer une demande d'inscription. La confirmation d'une demande d'inscription envoie un mail au demandeur précisant le changement de statut de sa demande. La dé-confirmation lui envoie également un mail l'informant que sa demande est de nouveau en attente.
 
-Une demande d'inscription ou une inscription contiennent au moins le nom, le prénom, l'unité et l'adresse mail du demandeur. Elle est toujours logée avec la date de la demande ou de l'inscription. La liste présentée aux Créateurs montre toutes ces informations dans un tableau et permet de les exporter au format CSV, utilisable directement dans un tableur. Le tableau peut être trié selon chacune de ses colonnes.
+Une demande d'inscription ou une inscription contiennent au moins le nom, le prénom, l'unité (sauf si l'évènement ne la demande pas) et l'adresse mail du demandeur, ainsi que ses réponses aux questions du formulaire. Elle est toujours logée avec la date de la demande ou de l'inscription. La liste présentée aux Créateurs montre toutes ces informations dans un tableau et permet de les exporter au format CSV, utilisable directement dans un tableur. Le tableau peut être trié selon chacune de ses colonnes.
 
 Une même adresse mail ne peut s'inscrire qu'une seule fois à un évènement.
+
+Les réponses aux questions du formulaire suivent chaque inscription :
+
+- dans la liste des inscriptions, un bouton « Réponses » déplie les réponses de la personne ; une ou deux questions peuvent aussi être affichées comme colonnes supplémentaires, triables ;
+- un encart « Réponses » compte, pour chaque question à choix, oui / non ou consentement, les réponses par option, en distinguant inscriptions confirmées et demandes en attente ;
+- l'export CSV comporte une colonne par question, après les colonnes habituelles (pour les choix multiples, les options choisies sont réunies dans une même cellule) ;
+- l'accusé de réception et le mail de confirmation récapitulent les réponses de la personne, dans la langue de l'évènement ;
+- le mail libre de l'onglet Communication peut être restreint, parmi les inscrits confirmés et les demandes en attente, à ceux qui ont donné une réponse précise à une question (par exemple les inscrits à un atelier).
 
 La vue d'un évènement permet également de visualiser la liste des personnes ayant reçu une invitation et qui ne sont ni inscrites ni ayant soumis une demande d'inscription. Pour chacune, elle indique la date de la première invitation, la date du dernier envoi et le nombre d'envois. Un bouton permet de relancer en une fois toutes ces personnes.
 
 ## Inscription
 
-Comme précisé plus haut, chaque personne invitée reçoit un lien vers un URL unique correspondant à l'évènement. Cette page présente, en français et anglais avec un bouton permettant de changer de langue, toutes les informations concernant l'évènement ainsi que, le cas échéant, le nombre de places restantes. S'il ne reste plus de place disponible, il n'est pas possible de s'inscrire. Il n'est pas non plus possible de s'inscrire après la date limite d'inscription, ni, pour une invitation restreinte, avec une adresse qui ne figure pas dans la liste des invités. Si l'évènement n'est pas ou plus en ligne, la page indique qu'il n'est pas disponible.
+Comme précisé plus haut, chaque personne invitée reçoit un lien vers un URL unique correspondant à l'évènement. Cette page présente, en français et anglais avec un bouton permettant de changer de langue, toutes les informations concernant l'évènement ainsi que, le cas échéant, le nombre de places restantes.
+
+La page ne contient pas directement le formulaire d'inscription, mais un bouton « Inscription » (« Registration »), repris à la fin de la présentation de l'évènement et, sur mobile, en bas de l'écran. Ce bouton ouvre une fenêtre centrée dans la page, qui défile si son contenu dépasse la hauteur de l'écran et occupe tout l'écran sur mobile. Elle rappelle les dates et les places restantes, puis présente le formulaire complet : champs fixes et questions de l'évènement, dans l'ordre choisi et dans la langue de la page. Un bouton en forme de croix en haut à droite, la touche Échap ou un bouton « Annuler » la ferment ; les réponses déjà saisies sont conservées si la fenêtre est rouverte. Après l'envoi, la fenêtre affiche le résultat, avec le bouton « Ajouter à mon calendrier » ; en cas d'erreur, elle se rouvre avec les réponses saisies et un message sous chaque question à corriger. L'adresse de la page suivie de « #inscription » ouvre directement la fenêtre.
+
+S'il ne reste plus de place disponible, il n'est pas possible de s'inscrire : le bouton « Inscription » est alors remplacé par un message. Il n'est pas non plus possible de s'inscrire après la date limite d'inscription, ni, pour une invitation restreinte, avec une adresse qui ne figure pas dans la liste des invités. Si l'évènement n'est pas ou plus en ligne, la page indique qu'il n'est pas disponible.
 
 À côté des dates, un bouton « Ajouter à mon calendrier » (« Add to my calendar ») télécharge un fichier au format iCalendar (.ics) qui ajoute l'évènement complet à l'agenda du visiteur : une entrée par date avec ses horaires, le titre, le lieu, la description, l'autorité invitante, le contenu des onglets d'informations et le lien vers la page d'inscription, dans la langue de la page.
 

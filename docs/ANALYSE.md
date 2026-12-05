@@ -39,6 +39,8 @@ fonctionnant sans `sudo`.
 | E10 | (1.7) Jusqu'à 16 onglets d'informations (titre + texte riche, FR/EN), ajoutés dans les deux langues à la fois, réordonnables par appui long et glisser-déposer, supprimables, édités en accordéon ; repris en onglets sur la page d'inscription | Table `event_sections` ; listes FR et EN synchronisées ; onglets accessibles (ARIA, clavier) sur la page publique |
 | E11 | (1.7.4) Bouton « Ajouter à mon calendrier » à côté des dates de la page d'inscription : fichier ICS de l'évènement complet | `CalendarController` : `/e/{jeton}/calendar?lang=fr|en`, RFC 5545 (un `VEVENT` par date, heures en UTC, échappement et pliage à 75 octets), `UID` stable par date |
 | E12 | (1.7.4) Bouton « marqueur Google Maps » dans chaque éditeur de texte riche : adresse → petite carte statique + bouton « Ouvrir dans Google Maps » (nouvel onglet) | `MapsController` : la carte est demandée par le serveur à la Maps Static API (clé chiffrée en base, page Administration › Google Maps) et enregistrée dans `uploads/` ; lien `https://www.google.com/maps/search/?api=1&query=…` ; classes `te-map*` autorisées par le filtre HTML |
+| E13 | (1.8.0) Questions personnalisées du formulaire d'inscription (10 types, 20 au plus), bilingues, réordonnables, aperçu, copie depuis un autre évènement ; « Unité » masquable ; réponses dans la liste des inscriptions, la synthèse, le CSV, les mails et le filtre des destinataires | `FormFields`, tables `event_fields` et `registration_answers`, colonne `events.hide_unit` ; partiels `events/_field.php`, `events/_qopt.php`, `public/_regform.php` |
+| E14 | (1.8.0) Page d'inscription : bouton « Inscription » ouvrant une fenêtre centrée, défilante, fermée par une croix (ou Échap) | Élément `<dialog>` modal créé par le script autour du formulaire ; sans JavaScript, le formulaire reste dans la page |
 | I1 | Liste des inscriptions / demandes : nom, prénom, unité, mail, date ; tri ; export CSV | Onglet « Inscriptions », export CSV UTF‑8 compatible Excel |
 | I2 | Validation par un Créateur : confirmer, dé‑confirmer, supprimer ; mail au demandeur lors de la confirmation | Actions + mail automatique |
 | I3 | Liste des invités ni inscrits ni demandeurs | Onglet « Sans réponse » |
@@ -117,6 +119,13 @@ fonctionnant sans `sudo`.
     - le texte du bouton suit la langue de la zone (FR / EN) ; l'adresse n'est jamais interprétée comme du HTML ; 60 cartes par heure et par compte au plus ;
     - une iframe Google Maps aurait été interactive mais non statique, refusée par la CSP et inutilisable dans les mails : écartée.
 25. **Correctif** (version 1.7.4) : une tentative de connexion avec une adresse inconnue provoquait, environ une fois sur seize, une erreur 500 (empreinte factice calculée sur des octets aléatoires pouvant contenir un caractère nul, refusé par bcrypt depuis PHP 8.3). Corrigé ; découvert grâce aux tests répétés.
+26. **Questions du formulaire d'inscription** (version 1.8.0, d'après la proposition validée le 5 décembre 2026) :
+    - les questions sont mises à jour en place (identifiants stables), contrairement aux onglets d'informations réécrits à chaque enregistrement : les réponses y sont rattachées ;
+    - une option a un identifiant stable ; une option déjà choisie ne peut qu'être masquée. La réponse conserve un texte lisible figé au moment de l'inscription (`display`, en français), utilisé par la liste et le CSV ; les mails recalculent le texte dans la langue de l'évènement ;
+    - toutes les réponses sont revalidées par le serveur contre la définition de la question (obligatoire, option existante et non masquée, nombre de choix, longueur, format, bornes) ;
+    - le filtre des destinataires s'applique aux inscrits confirmés et aux demandes en attente cochés, pas aux autres adresses saisies ;
+    - recommandations reportées : bibliothèque de questions par compte, capacité par option, questions conditionnelles, modification des réponses par l'inscrit, téléversement de fichier, question « créneau ».
+27. **Fenêtre d'inscription** (version 1.8.0) : le formulaire reste envoyé par un formulaire HTML classique (pas d'appel en arrière-plan) ; après l'envoi, la page de l'évènement s'affiche de nouveau avec la fenêtre ouverte sur le résultat ou sur les erreurs. L'ancienne page de remerciement séparée disparaît (son adresse `/e/{jeton}/merci` affiche la page de l'évènement avec le résultat).
 
 ## 4. Modèle de données
 
@@ -127,7 +136,7 @@ events(id, type[seminar|webinar], format[onsite|hybrid|remote], language[fr|en],
        title_fr, title_en, description_fr, description_en, location_fr, location_en,
        authority_fr, authority_en, invitation_type[open|restricted],
        validation_mode[none|creator], capacity NULL, registration_deadline,
-       banner_image NULL, banner_title, public_token*, is_published, created_by, created_at, updated_at)
+       banner_image NULL, banner_title, hide_unit, public_token*, is_published, created_by, created_at, updated_at)
 event_dates(id, event_id, event_date, start_time, end_time)
 event_sections(id, event_id, position, title_fr, title_en, body_fr, body_en)   onglets d'informations (1.7)
 event_creators(event_id, user_id)
@@ -139,6 +148,8 @@ settings(name, value)                          configuration du connecteur Excha
 mail_log(id, event_id, recipient, subject, kind, status, error, created_at)
 rate_limits(id, bucket, created_at)                 limitation de débit (connexion, inscriptions)
 rich_snippets(id, user_id, name, html, created_at, updated_at)  UNIQUE(user_id, name) — textes sauvegardés (1.7)
+event_fields(id, event_id, position, type, required, label_fr, label_en, help_fr, help_en, settings JSON)   questions (1.8)
+registration_answers(id, registration_id, field_id, value, display)  UNIQUE(registration_id, field_id) — réponses (1.8)
 ```
 
 ## 5. Évolutions recommandées (hors périmètre)

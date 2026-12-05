@@ -36,6 +36,7 @@
 
   /* Confirmation des actions destructrices */
   document.addEventListener('submit', function (ev) {
+    if (ev.defaultPrevented) { return; } // envoi déjà bloqué (contrôle du formulaire d'inscription)
     var form = ev.target;
     var msg = form.getAttribute('data-confirm');
     if (msg && !window.confirm(msg)) { ev.preventDefault(); return; }
@@ -61,7 +62,8 @@
         heads.forEach(function (h) { h.removeAttribute('aria-sort'); });
         th.setAttribute('aria-sort', asc ? 'ascending' : 'descending');
         var tbody = table.tBodies[0];
-        var rows = Array.prototype.slice.call(tbody.rows);
+        // Les lignes de détail (réponses d'un inscrit) suivent leur ligne principale
+        var rows = Array.prototype.slice.call(tbody.rows).filter(function (r) { return !r.hasAttribute('data-detail-row'); });
         var key = function (row) {
           var cell = row.cells[idx];
           var v = cell.hasAttribute('data-value') ? cell.getAttribute('data-value') : cell.textContent.trim();
@@ -72,7 +74,11 @@
           var r = type === 'num' ? x - y : String(x).localeCompare(String(y), 'fr', { numeric: true });
           return asc ? r : -r;
         });
-        rows.forEach(function (r) { tbody.appendChild(r); });
+        rows.forEach(function (r) {
+          var detail = r.nextElementSibling && r.nextElementSibling.hasAttribute('data-detail-row') ? r.nextElementSibling : null;
+          tbody.appendChild(r);
+          if (detail) { tbody.appendChild(detail); }
+        });
       };
       th.addEventListener('click', run);
       th.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); run(); } });
@@ -601,6 +607,301 @@
   } else {
     document.querySelectorAll('[data-about-open]').forEach(function (b) { b.hidden = true; });
   }
+
+  /* Long appui puis glisser (ou Alt + flèches) pour réordonner les éléments d'une liste.
+     Les écouteurs de déplacement sont posés sur le document : déplacer l'élément ferait perdre la capture du pointeur. */
+  var makeSortable = function (item, handle, onDone) {
+    var timer = null, dragging = false, startX = 0, startY = 0;
+    item.suppressClick = false;
+    var onMove = function (e) {
+      if (timer && (Math.abs(e.clientX - startX) > 8 || Math.abs(e.clientY - startY) > 8)) { clearTimeout(timer); timer = null; end(); return; }
+      if (!dragging) { return; }
+      e.preventDefault();
+      var list = item.parentNode;
+      var others = Array.prototype.slice.call(list.children).filter(function (x) { return x !== item; });
+      var before = null;
+      for (var i = 0; i < others.length; i++) {
+        var r = others[i].getBoundingClientRect();
+        if (e.clientY < r.top + r.height / 2) { before = others[i]; break; }
+      }
+      if (before !== item.nextElementSibling) { list.insertBefore(item, before); }
+    };
+    var end = function () {
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', end);
+      document.removeEventListener('pointercancel', end);
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (!dragging) { return; }
+      dragging = false;
+      item.suppressClick = true;
+      setTimeout(function () { item.suppressClick = false; }, 0);
+      item.classList.remove('is-dragging');
+      item.parentNode.classList.remove('is-sorting');
+      document.body.classList.remove('is-sorting');
+      if (onDone) { onDone(); }
+    };
+    handle.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0 || e.target.closest('button, input, select, textarea, label')) { return; }
+      startX = e.clientX; startY = e.clientY;
+      document.addEventListener('pointermove', onMove, { passive: false });
+      document.addEventListener('pointerup', end);
+      document.addEventListener('pointercancel', end);
+      timer = setTimeout(function () {
+        timer = null; dragging = true;
+        item.classList.add('is-dragging');
+        item.parentNode.classList.add('is-sorting');
+        document.body.classList.add('is-sorting');
+      }, 400);
+    });
+    handle.addEventListener('contextmenu', function (e) { if (dragging || timer) { e.preventDefault(); } });
+    handle.addEventListener('keydown', function (e) {
+      if (e.target !== handle || !e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) { return; }
+      e.preventDefault();
+      var sib = e.key === 'ArrowUp' ? item.previousElementSibling : item.nextElementSibling;
+      if (sib) { item.parentNode.insertBefore(item, e.key === 'ArrowUp' ? sib : sib.nextElementSibling); handle.focus(); if (onDone) { onDone(); } }
+    });
+  };
+
+  /* Questions du formulaire d'inscription (vue Détails) */
+  document.querySelectorAll('[data-qfields]').forEach(function (box) {
+    var form = box.closest('form');
+    var list = box.querySelector('[data-qfields-list]');
+    var MAX = parseInt(box.getAttribute('data-max'), 10) || 20;
+    var addBtn = box.querySelector('[data-qfield-add]');
+    var menu = box.querySelector('[data-qfield-menu]');
+    var tpl = document.getElementById('qfield-template');
+    var optTpl = document.getElementById('qopt-template');
+    var uid = function (p) { return p + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36); };
+    var items = function () { return Array.prototype.slice.call(list.children); };
+    var refresh = function () {
+      var n = items().length;
+      box.querySelector('[data-qfields-count]').textContent = n + ' / ' + MAX;
+      addBtn.disabled = n >= MAX;
+    };
+    var setOne = function (li, open) {
+      li.querySelector('.qfield__body').hidden = !open;
+      li.classList.toggle('is-open', open);
+      li.querySelector('[data-qfield-handle]').setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    var setOpen = function (li, open) { items().forEach(function (x) { setOne(x, open && x === li); }); };
+    var applyType = function (li) {
+      var sel = li.querySelector('[data-qfield-type]');
+      var type = sel.value;
+      li.setAttribute('data-type', type);
+      li.querySelectorAll('[data-for]').forEach(function (el) {
+        var on = el.getAttribute('data-for').split(' ').indexOf(type) !== -1;
+        el.hidden = !on;
+      });
+      li.querySelectorAll('[data-label-section]').forEach(function (sp) {
+        sp.textContent = sp.getAttribute(type === 'section' ? 'data-label-section' : 'data-label-default');
+      });
+      var opt = sel.tagName === 'SELECT' ? sel.options[sel.selectedIndex] : null;
+      if (opt) { li.querySelector('[data-qfield-icon]').title = opt.textContent; }
+      var icons = { radio: '◉', select: '▾', checkbox: '☑', yesno: '±', text: 'T', textarea: '¶', number: '#', date: '▦', consent: '✓', section: '§' };
+      li.querySelector('[data-qfield-icon]').textContent = icons[type] || '?';
+      var req = li.querySelector('[data-qfield-required]');
+      li.querySelector('[data-qfield-req]').hidden = !(type === 'consent' || (type !== 'section' && req.checked));
+      // Une question à choix démarre avec deux options vides
+      var opts = li.querySelector('[data-opts]');
+      if (['radio', 'select', 'checkbox'].indexOf(type) !== -1 && opts && !opts.children.length) { addOpt(li); addOpt(li); }
+    };
+    var addOpt = function (li, value) {
+      var holder = document.createElement('ol');
+      holder.innerHTML = optTpl.innerHTML.replace(/__FKEY__/g, li.getAttribute('data-qfield')).replace(/__OKEY__/g, uid('n'));
+      var row = holder.firstElementChild;
+      li.querySelector('[data-opts]').appendChild(row);
+      wireOpt(row);
+      if (value) { row.querySelector('[data-opt-fr]').value = value; }
+      return row;
+    };
+    var wireOpt = function (row) {
+      var del = row.querySelector('[data-opt-delete]');
+      if (del) { del.addEventListener('click', function () { row.remove(); }); }
+      makeSortable(row, row.querySelector('[data-opt-handle]'));
+      var fr = row.querySelector('[data-opt-fr]');
+      // Coller plusieurs lignes : une option par ligne
+      fr.addEventListener('paste', function (e) {
+        var text = e.clipboardData && e.clipboardData.getData('text/plain');
+        if (!text || text.indexOf('\n') === -1) { return; }
+        e.preventDefault();
+        var lines = text.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+        if (!lines.length) { return; }
+        fr.value = lines.shift();
+        var li = row.closest('[data-qfield]');
+        var after = row;
+        lines.forEach(function (l) { var r = addOpt(li, l); after.parentNode.insertBefore(r, after.nextElementSibling); after = r; });
+      });
+    };
+    var wire = function (li) {
+      var head = li.querySelector('[data-qfield-handle]');
+      li.querySelectorAll('[data-editor]').forEach(initEditor);
+      li.querySelectorAll('.qopt').forEach(wireOpt);
+      var sel = li.querySelector('[data-qfield-type]');
+      if (sel.tagName === 'SELECT') { sel.addEventListener('change', function () { applyType(li); }); }
+      li.querySelector('[data-qfield-required]').addEventListener('change', function () { applyType(li); });
+      li.querySelector('[data-opt-add]').addEventListener('click', function () { addOpt(li).querySelector('[data-opt-fr]').focus(); });
+      var title = li.querySelector('[data-qfield-title]');
+      var lbl = li.querySelector('[data-qfield-label]');
+      title.addEventListener('input', function () { lbl.textContent = title.value.trim() || lbl.getAttribute('data-empty'); });
+      li.querySelector('[data-qfield-delete]').addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (!window.confirm(this.getAttribute('data-confirm-text'))) { return; }
+        li.remove();
+        refresh();
+      });
+      head.addEventListener('click', function (e) {
+        if (e.target.closest('[data-qfield-delete]') || li.suppressClick) { return; }
+        setOpen(li, li.querySelector('.qfield__body').hidden);
+      });
+      head.addEventListener('keydown', function (e) {
+        if (e.target === head && !e.altKey && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setOpen(li, li.querySelector('.qfield__body').hidden); }
+      });
+      makeSortable(li, head);
+      applyType(li);
+    };
+    items().forEach(wire);
+    var closeMenuQ = function () { menu.hidden = true; addBtn.setAttribute('aria-expanded', 'false'); };
+    addBtn.addEventListener('click', function () {
+      menu.hidden = !menu.hidden;
+      addBtn.setAttribute('aria-expanded', menu.hidden ? 'false' : 'true');
+      if (!menu.hidden) { menu.querySelector('button').focus(); }
+    });
+    document.addEventListener('mousedown', function (e) { if (!menu.hidden && !menu.contains(e.target) && e.target !== addBtn) { closeMenuQ(); } });
+    menu.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeMenuQ(); addBtn.focus(); } });
+    menu.querySelectorAll('[data-add-type]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        closeMenuQ();
+        if (items().length >= MAX) { return; }
+        var holder = document.createElement('ol');
+        holder.innerHTML = tpl.innerHTML.replace(/__KEY__/g, uid('n'));
+        var li = holder.firstElementChild;
+        list.appendChild(li);
+        li.querySelector('[data-qfield-type]').value = b.getAttribute('data-add-type');
+        wire(li);
+        refresh();
+        setOpen(li, true);
+        li.querySelector('[data-qfield-title]').focus();
+      });
+    });
+    // Erreur sur une question : on l'ouvre
+    var bad = list.querySelector('.qfield.has-error');
+    if (bad) { setOpen(bad, true); }
+    refresh();
+
+    // Copie depuis un autre évènement : confirmation (les modifications non enregistrées sont perdues)
+    var copyBtn = box.querySelector('[data-copy-fields]');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', function (e) {
+        if (!box.querySelector('#copy-from').value) { e.preventDefault(); box.querySelector('#copy-from').focus(); return; }
+        if (!window.confirm(copyBtn.getAttribute('data-confirm-text'))) { e.preventDefault(); }
+      });
+    }
+
+    // Aperçu du formulaire tel que le verra l'invité, d'après les réglages en cours (rien n'est enregistré)
+    var prevBtn = box.querySelector('[data-form-preview]');
+    var dlg = document.querySelector('[data-preview-dialog]');
+    if (prevBtn && dlg && typeof dlg.showModal === 'function') {
+      var bodyEl = dlg.querySelector('[data-preview-body]');
+      var showLang = function (l) {
+        dlg.querySelectorAll('[data-preview-lang-btn]').forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-preview-lang-btn') === l); });
+        bodyEl.querySelectorAll('[data-preview-lang]').forEach(function (s) { s.hidden = s.getAttribute('data-preview-lang') !== l; });
+      };
+      dlg.querySelectorAll('[data-preview-lang-btn]').forEach(function (b) { b.addEventListener('click', function () { showLang(b.getAttribute('data-preview-lang-btn')); }); });
+      dlg.querySelector('[data-preview-close]').addEventListener('click', function () { dlg.close(); });
+      prevBtn.addEventListener('click', function () {
+        form.querySelectorAll('[data-editor]').forEach(function (w) { var a = w.querySelector('.editor__area'); w.querySelector('.editor__source').value = a.innerHTML; });
+        var fd = new FormData(form);
+        var m = form.getAttribute('action').match(/\/events\/(\d+)$/);
+        if (m) { fd.append('event_id', m[1]); }
+        bodyEl.textContent = T.loading;
+        dlg.showModal();
+        fetch(prevBtn.getAttribute('data-url'), { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf() } })
+          .then(function (r) { return r.text(); })
+          .then(function (html) { bodyEl.innerHTML = html; showLang('fr'); })
+          .catch(function () { bodyEl.textContent = T.requestFailed; });
+      });
+    }
+  });
+
+  /* Liste des inscriptions : réponses d'un inscrit, colonnes de réponses */
+  document.querySelectorAll('[data-answers-toggle]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var row = document.getElementById(b.getAttribute('data-answers-toggle'));
+      row.hidden = !row.hidden;
+      b.setAttribute('aria-expanded', row.hidden ? 'false' : 'true');
+    });
+  });
+  document.querySelectorAll('form[data-autosubmit]').forEach(function (f) {
+    f.querySelectorAll('select').forEach(function (s) { s.addEventListener('change', function () { f.submit(); }); });
+  });
+
+  /* Page d'inscription : le formulaire s'ouvre dans une fenêtre modale (sans JavaScript, il reste dans la page) */
+  document.querySelectorAll('[data-regpanel]').forEach(function (panel) {
+    if (typeof document.createElement('dialog').showModal !== 'function') { return; }
+    var dlg = document.createElement('dialog');
+    dlg.className = 'regdlg';
+    dlg.setAttribute('aria-labelledby', 'regdlg-title');
+    var head = document.createElement('div');
+    head.className = 'regdlg__head';
+    var h = document.createElement('h2');
+    h.id = 'regdlg-title';
+    h.textContent = panel.getAttribute('data-title');
+    var x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'about__close regdlg__close';
+    x.textContent = '✕';
+    x.setAttribute('aria-label', panel.getAttribute('data-close-label'));
+    x.title = panel.getAttribute('data-close-label');
+    head.append(h, x);
+    var body = document.createElement('div');
+    body.className = 'regdlg__body';
+    panel.parentNode.insertBefore(dlg, panel);
+    body.appendChild(panel);
+    dlg.append(head, body);
+    document.body.appendChild(dlg);
+    document.documentElement.classList.add('has-regdlg');
+    var opener = null;
+    var open = function (e) {
+      if (e) { e.preventDefault(); opener = e.currentTarget; }
+      if (!dlg.open) { dlg.showModal(); }
+      var first = panel.querySelector('.has-error input, .has-error select, .has-error textarea, input:not([type=hidden]):not([tabindex="-1"]), .regdone button');
+      if (first) { first.focus(); }
+    };
+    var close = function () { dlg.close(); };
+    dlg.addEventListener('close', function () {
+      if (location.hash === '#inscription') { history.replaceState(null, '', location.pathname + location.search); }
+      if (opener) { opener.focus(); }
+    });
+    x.addEventListener('click', close);
+    panel.querySelectorAll('[data-reg-cancel]').forEach(function (b) { b.hidden = false; b.addEventListener('click', close); });
+    document.querySelectorAll('[data-reg-open]').forEach(function (b) { b.addEventListener('click', open); });
+    // « Autre (précisez) » : la zone de saisie suit la case
+    panel.querySelectorAll('.qf__options').forEach(function (g) {
+      var tog = g.querySelector('[data-other-toggle]');
+      var txt = g.querySelector('.qf__othertext');
+      if (!tog || !txt) { return; }
+      var sync = function () { txt.disabled = !tog.checked; if (tog.checked && document.activeElement === tog) { txt.focus(); } };
+      g.querySelectorAll('input[type=radio], input[type=checkbox]').forEach(function (i) { i.addEventListener('change', sync); });
+      sync();
+    });
+    // Contrôles du navigateur (le serveur revérifie tout) : champs obligatoires, nombre de choix
+    var formEl = panel.querySelector('form.regform');
+    if (formEl) {
+      formEl.addEventListener('submit', function (e) {
+        var ok = true;
+        formEl.querySelectorAll('fieldset.qf--checkbox').forEach(function (fs) {
+          var n = fs.querySelectorAll('input[type=checkbox]:checked').length;
+          var min = parseInt(fs.getAttribute('data-min') || '0', 10), max = parseInt(fs.getAttribute('data-max') || '0', 10);
+          var bad = (fs.hasAttribute('data-required') && n === 0) || (min && n && n < min) || (max && n > max);
+          fs.classList.toggle('has-error', !!bad);
+          if (bad) { ok = false; }
+        });
+        if (!formEl.checkValidity()) { ok = false; formEl.reportValidity(); }
+        if (!ok) { e.preventDefault(); var f = formEl.querySelector('.has-error input, :invalid'); if (f) { f.focus(); } }
+      });
+    }
+    if (panel.hasAttribute('data-open') || location.hash === '#inscription') { open(); }
+  });
 
   /* Onglets de la page d'inscription publique */
   document.querySelectorAll('[data-pubtabs]').forEach(function (box) {

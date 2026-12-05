@@ -74,6 +74,9 @@ $heading = static function (bool $dark) use ($authority, $t, $title, $e): void {
         <?php endforeach; ?>
       </section>
       <?php endif; ?>
+      <?php if (!$closed && !$full && $done === null && $tabs): ?>
+        <p class="regmore"><a class="btn btn--primary btn--lg regbtn" href="#inscription" data-reg-open><?= e($t('register_title')) ?></a></p>
+      <?php endif; ?>
     </div>
 
     <aside class="publayout__side">
@@ -86,29 +89,46 @@ $heading = static function (bool $dark) use ($authority, $t, $title, $e): void {
           </div>
         <?php endif; ?>
 
-        <?php if ($error): ?><div class="alert alert--error" role="alert"><?= e($error) ?></div><?php endif; ?>
-
-        <?php if ($closed): ?>
+        <?php $canRegister = !$closed && !$full; ?>
+        <?php if ($done === null && $closed): ?>
           <p class="notice"><?= e($t('closed_msg')) ?></p>
-        <?php elseif ($full): ?>
+        <?php elseif ($done === null && $full): ?>
           <p class="notice"><?= e($t('full_msg')) ?></p>
         <?php else: ?>
           <?php if ($e['validation_mode'] === 'creator'): ?><p class="hint"><?= e($t('validation_note')) ?></p><?php endif; ?>
           <?php if ($e['invitation_type'] === 'restricted'): ?><p class="hint"><?= e($t('restricted_note')) ?></p><?php endif; ?>
-          <form method="post" action="<?= e($action) ?>" class="form">
-            <?= Csrf::field() ?>
-            <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
-            <div class="grid2">
-              <label class="field"><span><?= e($t('first_name')) ?></span><input name="first_name" value="<?= e($old['first_name'] ?? '') ?>" required maxlength="100" autocomplete="given-name"></label>
-              <label class="field"><span><?= e($t('last_name')) ?></span><input name="last_name" value="<?= e($old['last_name'] ?? '') ?>" required maxlength="100" autocomplete="family-name"></label>
-            </div>
-            <label class="field"><span><?= e($t('unit')) ?></span><input name="unit" value="<?= e($old['unit'] ?? '') ?>" required maxlength="190" autocomplete="organization"></label>
-            <label class="field"><span><?= e($t('email')) ?></span><input type="email" name="email" value="<?= e($old['email'] ?? '') ?>" required maxlength="190" autocomplete="email"></label>
-            <p class="hint small"><?= e($t('required')) ?></p>
-            <button class="btn btn--primary btn--block btn--lg" type="submit"><?= e($t($e['validation_mode'] === 'creator' ? 'request' : 'register')) ?></button>
-          </form>
+          <a class="btn btn--primary btn--block btn--lg regbtn" href="#inscription" data-reg-open><?= e($t('register_title')) ?></a>
         <?php endif; ?>
+
+        <?php // Fenêtre d'inscription : affichée dans la page sans JavaScript, ouverte en fenêtre modale sinon ?>
+        <div class="regpanel" id="inscription" data-regpanel<?= $done !== null || $error ? ' data-open' : '' ?>
+             data-title="<?= e($t('reg_dialog_title') . ' · ' . $title) ?>" data-close-label="<?= e($t('close')) ?>">
+          <?php if ($done !== null): $confirmed = $done === 'confirmed'; ?>
+            <div class="regdone" role="status">
+              <div class="thanks__icon thanks__icon--<?= $confirmed ? 'ok' : 'pending' ?>" aria-hidden="true"><?= $confirmed ? '✓' : '…' ?></div>
+              <h3><?= e($t($confirmed ? 'done_confirmed' : 'done_pending')) ?></h3>
+              <p><?= e($t($confirmed ? 'done_confirmed_txt' : 'done_pending_txt')) ?></p>
+              <p class="regdone__actions">
+                <a class="btn btn--secondary calbtn" href="<?= e(url('e/' . $e['public_token'] . '/calendar') . '?lang=' . $lang) ?>" download><?= e($t('add_to_calendar')) ?></a>
+                <button type="button" class="btn btn--primary" data-reg-cancel hidden><?= e($t('close')) ?></button>
+              </p>
+            </div>
+          <?php elseif ($canRegister): ?>
+            <div class="regpanel__recap">
+              <?php foreach ($dates as $d): ?><div><strong><?= e(ucfirst(fmt_date_long($d['event_date'], $lang))) ?></strong> <?= e(fmt_time($d['start_time'], $lang)) ?> – <?= e(fmt_time($d['end_time'], $lang)) ?></div><?php endforeach; ?>
+              <?php if ($e['capacity']): ?><div class="regpanel__seats"><strong><?= (int) $e['remaining'] ?></strong> <?= e($t($e['remaining'] > 1 ? 'seats_left' : 'seat_left')) ?></div><?php endif; ?>
+            </div>
+            <?php if ($error): ?><div class="alert alert--error" role="alert"><?= e($error) ?></div><?php endif; ?>
+            <?= View::partial('public/_regform', ['fields' => $fields, 'lang' => $lang, 'old' => $old, 'fieldErrors' => $fieldErrors,
+                'hideUnit' => !empty($e['hide_unit']), 'action' => $action, 'preview' => false, 'e' => $e]) ?>
+          <?php elseif ($error): ?>
+            <div class="alert alert--error" role="alert"><?= e($error) ?></div>
+          <?php endif; ?>
+        </div>
       </section>
     </aside>
   </div>
+  <?php if (!$closed && !$full && $done === null): ?>
+    <div class="regbar"><a class="btn btn--primary btn--block btn--lg regbtn" href="#inscription" data-reg-open><?= e($t('register_title')) ?></a></div>
+  <?php endif; ?>
 </article>

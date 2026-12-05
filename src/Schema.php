@@ -40,5 +40,6 @@ final class Schema
         ['events', 'banner_image', 'VARCHAR(255) NULL AFTER authority_en'], // 1.7.0
         // 1.7.0 : les évènements existants gardent leur titre dans le bandeau (les nouveaux : case décochée par défaut)
         ['events', 'banner_title', 'TINYINT(1) NOT NULL DEFAULT 1 AFTER banner_image'],
+        ['events', 'hide_unit', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER banner_title'], // 1.8.0
     ];
 }

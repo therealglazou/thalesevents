@@ -129,6 +129,38 @@ $dateRow = static function (array $d = ['event_date' => '', 'start_time' => '09:
       <textarea name="allowed_emails" rows="5" placeholder="<?= e(__('prenom.nom@thalesgroup.com')) ?>"><?= e($allowed) ?></textarea><?= $err('allowed_emails') ?></label>
   </section>
 
+  <section class="formsection" data-qfields data-max="<?= FormFields::MAX_FIELDS ?>">
+    <h2 class="formsection__title"><span>5</span> <?= e(__("Formulaire d'inscription")) ?></h2>
+    <p class="muted"><?= e(__("Prénom, nom, unité et adresse e-mail sont toujours demandés. Ajoutez ici les questions propres à cet évènement : elles s'affichent après ces champs, dans l'ordre de la liste.")) ?></p>
+    <label class="check"><input type="checkbox" name="hide_unit" value="1"<?= !empty($e['hide_unit']) ? ' checked' : '' ?>> <?= e(__('Ne pas demander l\'unité / entité')) ?></label>
+    <h3 class="sections__heading"><?= e(__("Questions du formulaire d'inscription")) ?> <span class="badge badge--light" data-qfields-count><?= count($fields) ?> / <?= FormFields::MAX_FIELDS ?></span></h3>
+    <p class="hint"><?= e(__("Cliquez sur une question pour la modifier (une seule est ouverte à la fois) ; maintenez le clic (ou le doigt) puis glissez pour changer l'ordre, ou utilisez Alt + flèche haut / bas. Ne demandez que le nécessaire et évitez les données sensibles (santé, opinions).")) ?></p>
+    <?= $err('fields') ?>
+    <ol class="sections__list<?= $cls('fields') ?>" data-qfields-list>
+      <?php foreach ($fields as $f): ?><?= View::partial('events/_field', ['f' => $f, 'error' => $errors['field:' . $f['key']] ?? null]) ?><?php endforeach; ?>
+    </ol>
+    <div class="qadd">
+      <button type="button" class="btn btn--secondary btn--sm" data-qfield-add aria-haspopup="menu" aria-expanded="false"<?= count($fields) >= FormFields::MAX_FIELDS ? ' disabled' : '' ?>>+ <?= e(__('Ajouter une question')) ?></button>
+      <div class="qadd__menu" role="menu" data-qfield-menu hidden>
+        <?php foreach (FormFields::TYPES as $ty): ?>
+          <button type="button" role="menuitem" data-add-type="<?= $ty ?>"><span class="qfield__icon" aria-hidden="true"><?= e(FormFields::typeIcon($ty)) ?></span> <?= e(FormFields::typeLabel($ty)) ?></button>
+        <?php endforeach; ?>
+      </div>
+      <button type="button" class="btn btn--secondary btn--sm" data-form-preview data-url="<?= e(url('events/form-preview')) ?>"><?= e(__('Aperçu du formulaire')) ?></button>
+      <?php if (!empty($e['id']) && !empty($copySources)): ?>
+        <span class="qcopy">
+          <label class="sr-only" for="copy-from"><?= e(__("Copier les questions d'un autre évènement")) ?></label>
+          <select name="from" id="copy-from">
+            <option value=""><?= e(__("Copier les questions d'un autre évènement…")) ?></option>
+            <?php foreach ($copySources as $cs): ?><option value="<?= (int) $cs['id'] ?>"><?= e($cs['title_fr']) ?> (<?= (int) $cs['n'] ?>)</option><?php endforeach; ?>
+          </select>
+          <button type="submit" class="btn btn--secondary btn--sm" formaction="<?= e(url('events/' . $e['id'] . '/fields/copy')) ?>" formnovalidate data-copy-fields
+                  data-confirm-text="<?= e(__('Copier les questions à la suite du formulaire ? Les modifications non enregistrées de cette page seront perdues.')) ?>"><?= e(__('Copier')) ?></button>
+        </span>
+      <?php endif; ?>
+    </div>
+  </section>
+
   <div class="formactions formactions--sticky">
     <?php if (!empty($cancel)): ?><a class="btn btn--secondary" href="<?= e($cancel) ?>"><?= e(__('Annuler')) ?></a><?php endif; ?>
     <button class="btn btn--primary" type="submit"><?= e($submit) ?></button>
@@ -139,3 +171,14 @@ $dateRow = static function (array $d = ['event_date' => '', 'start_time' => '09:
 <?php foreach (['fr' => __('français'), 'en' => __('anglais')] as $l => $lname): ?>
 <template id="section-template-<?= $l ?>"><?= View::partial('events/_section', ['sec' => ['key' => '__KEY__', 'title_fr' => '', 'title_en' => '', 'body_fr' => '', 'body_en' => ''], 'l' => $l, 'lname' => $lname]) ?></template>
 <?php endforeach; ?>
+<template id="qfield-template"><?= View::partial('events/_field', ['f' => ['key' => '__KEY__', 'type' => 'radio', 'required' => false, 'label_fr' => '', 'label_en' => '', 'help_fr' => '', 'help_en' => '',
+    'settings' => ['options' => []], 'answers' => 0, 'optCounts' => []], 'error' => null]) ?></template>
+<template id="qopt-template"><?= View::partial('events/_qopt', ['fkey' => '__FKEY__', 'o' => ['id' => '__OKEY__', 'fr' => '', 'en' => '', 'hidden' => false], 'count' => 0]) ?></template>
+<dialog class="mapdlg formpreviewdlg" data-preview-dialog aria-labelledby="formpreview-title">
+  <button type="button" class="about__close" data-preview-close aria-label="<?= e(__('Fermer')) ?>" title="<?= e(__('Fermer')) ?>">✕</button>
+  <h2 id="formpreview-title"><?= e(__('Aperçu du formulaire')) ?></h2>
+  <div class="segmented" role="group" aria-label="<?= e(__('Langue de l\'aperçu')) ?>">
+    <button type="button" class="segmented__item is-active" data-preview-lang-btn="fr">Français</button><button type="button" class="segmented__item" data-preview-lang-btn="en">English</button>
+  </div>
+  <div class="formpreviewdlg__body" data-preview-body></div>
+</dialog>

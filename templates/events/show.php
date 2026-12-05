@@ -14,7 +14,7 @@ $tabsDef = [
     'noresponse'    => e(__('Sans réponse')) . $count(count($nonResponders)),
     'sharing'       => e(__('Créateurs')) . $count(count($creators)),
 ];
-$mailOld = $mailOld ?? ['subject' => '', 'body' => '', 'emails' => '', 'groups' => []];
+$mailOld = ($mailOld ?? []) + ['subject' => '', 'body' => '', 'emails' => '', 'groups' => [], 'answer_filter' => ''];
 ?>
 <div class="eventhead">
   <div class="eventhead__main">
@@ -69,7 +69,7 @@ $mailOld = $mailOld ?? ['subject' => '', 'body' => '', 'emails' => '', 'groups' 
 <?php if ($tab === 'details'): ?>
 <section class="card">
   <?= View::partial('events/_form', [
-      'e' => $formE ?? $e, 'dates' => $formDates ?? $dates, 'allowed' => $formAllowed ?? $allowed, 'sections' => $formSections ?? $sections, 'errors' => $errors,
+      'e' => $formE ?? $e, 'dates' => $formDates ?? $dates, 'allowed' => $formAllowed ?? $allowed, 'sections' => $formSections ?? $sections, 'fields' => $formFields ?? $fields, 'copySources' => $copySources, 'errors' => $errors,
       'action' => $base, 'submit' => __('Enregistrer les modifications'), 'cancel' => null]) ?>
 </section>
 <section class="card card--danger">
@@ -128,6 +128,13 @@ $mailOld = $mailOld ?? ['subject' => '', 'body' => '', 'emails' => '', 'groups' 
         <label class="check"><input type="checkbox" name="groups[]" value="pending" <?= in_array('pending', $mailOld['groups'], true) ? 'checked' : '' ?>> <?= e(__('Demandes en attente (%d)', $pendingCount)) ?></label>
         <label class="check"><input type="checkbox" name="groups[]" value="noresponse" <?= in_array('noresponse', $mailOld['groups'], true) ? 'checked' : '' ?>> <?= e(__('Invités sans réponse (%d)', count($nonResponders))) ?></label>
       </div>
+      <?php if ($filterChoices): ?>
+        <label class="field qfilter"><span><?= e(__('Parmi les inscrits et demandes cochés, seulement ceux ayant répondu (optionnel)')) ?></span>
+          <select name="answer_filter">
+            <option value=""><?= e(__('— Tous, sans condition de réponse —')) ?></option>
+            <?php foreach ($filterChoices as $fk => $fl): ?><option value="<?= e($fk) ?>"<?= $mailOld['answer_filter'] === $fk ? ' selected' : '' ?>><?= e($fl) ?></option><?php endforeach; ?>
+          </select></label>
+      <?php endif; ?>
     </fieldset>
     <div class="grid2">
       <label class="field"><span><?= e(__('Autres adresses (une par ligne)')) ?></span><textarea name="emails" rows="4"><?= e($mailOld['emails']) ?></textarea></label>
@@ -139,11 +146,49 @@ $mailOld = $mailOld ?? ['subject' => '', 'body' => '', 'emails' => '', 'groups' 
 </section>
 
 <?php elseif ($tab === 'registrations'): ?>
+<?php
+$colFields = array_values(array_filter($inputs, static fn($f) => in_array($f['id'], $answerCols, true)));
+$hasAnswers = $inputs && $registrations;
+?>
+<?php if ($summary && $registrations): ?>
+<section class="card answersum">
+  <h2><?= e(__('Réponses')) ?></h2>
+  <div class="answersum__grid">
+  <?php foreach ($summary as $sm): ?>
+    <div class="answersum__item">
+      <h3><?= e($sm['field']['label_fr']) ?></h3>
+      <table class="table table--compact">
+        <thead><tr><th><?= e(__('Réponse')) ?></th><th class="num"><?= e(__('Confirmées')) ?></th><th class="num"><?= e(__('En attente')) ?></th></tr></thead>
+        <tbody>
+        <?php foreach ($sm['rows'] as $row): ?>
+          <tr><td><?= e($row['label']) ?></td><td class="num"><strong><?= $row['confirmed'] ?></strong></td><td class="num"><?= $row['pending'] ?></td></tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+  <?php endforeach; ?>
+  </div>
+</section>
+<?php endif; ?>
 <section class="card card--flush">
   <div class="cardhead">
     <h2><?= e(__('Inscriptions et demandes')) ?></h2>
     <a class="btn btn--secondary btn--sm" href="<?= e($base . '/export') ?>"><?= e(__('Exporter en CSV')) ?></a>
   </div>
+  <?php if ($hasAnswers): ?>
+  <form method="get" action="<?= e($base) ?>" class="answercols" data-autosubmit>
+    <input type="hidden" name="tab" value="registrations">
+    <span><?= e(__('Afficher en colonnes :')) ?></span>
+    <?php for ($i = 0; $i < 2; $i++): ?>
+      <label class="sr-only" for="cols-<?= $i ?>"><?= e(__('Question affichée en colonne n° %d', $i + 1)) ?></label>
+      <select name="cols[]" id="cols-<?= $i ?>">
+        <option value=""><?= e(__('— aucune question —')) ?></option>
+        <?php foreach ($inputs as $f): ?><option value="<?= $f['id'] ?>"<?= ($answerCols[$i] ?? 0) === $f['id'] ? ' selected' : '' ?>><?= e($f['label_fr']) ?></option><?php endforeach; ?>
+      </select>
+    <?php endfor; ?>
+    <noscript><button class="btn btn--secondary btn--sm" type="submit"><?= e(__('Afficher')) ?></button></noscript>
+  </form>
+  <?php endif; ?>
   <?php if (!$registrations): ?>
     <p class="muted pad"><?= e(__('Aucune inscription pour le moment.')) ?></p>
   <?php else: ?>
@@ -151,6 +196,7 @@ $mailOld = $mailOld ?? ['subject' => '', 'body' => '', 'emails' => '', 'groups' 
   <table class="table" data-sortable>
     <thead><tr>
       <th data-sort="text"><?= e(__('Nom')) ?></th><th data-sort="text"><?= e(__('Prénom')) ?></th><th data-sort="text"><?= e(__('Unité')) ?></th><th data-sort="text"><?= e(__('Adresse e-mail')) ?></th>
+      <?php foreach ($colFields as $cf): ?><th data-sort="text"><?= e($cf['label_fr']) ?></th><?php endforeach; ?>
       <th data-sort="text"><?= e(__('Statut')) ?></th><th data-sort="text"><?= e(__('Date de la demande')) ?></th><th class="nosort"><span class="sr-only"><?= e(__('Actions')) ?></span></th>
     </tr></thead>
     <tbody>
@@ -160,9 +206,11 @@ $mailOld = $mailOld ?? ['subject' => '', 'body' => '', 'emails' => '', 'groups' 
         <td><?= e($r['first_name']) ?></td>
         <td><?= e($r['unit']) ?></td>
         <td><a href="mailto:<?= e($r['email']) ?>"><?= e($r['email']) ?></a></td>
+        <?php foreach ($colFields as $cf): ?><td><?= e($answers[(int) $r['id']][$cf['id']]['display'] ?? '') ?></td><?php endforeach; ?>
         <td data-value="<?= e($r['status']) ?>"><?= $r['status'] === 'confirmed' ? '<span class="badge badge--online">' . e(__('Confirmée')) . '</span>' : '<span class="badge badge--warn">' . e(__('En attente')) . '</span>' ?></td>
         <td data-value="<?= e($r['created_at']) ?>"><?= e(fmt_datetime($r['created_at'])) ?></td>
         <td class="actions">
+          <?php if ($hasAnswers): ?><button type="button" class="btn btn--sm btn--ghost" data-answers-toggle="ans-<?= (int) $r['id'] ?>" aria-expanded="false" aria-controls="ans-<?= (int) $r['id'] ?>"><?= e(__('Réponses')) ?></button><?php endif; ?>
           <?php if ($r['status'] === 'pending'): ?>
             <form method="post" action="<?= e($ra . '/confirm') ?>"><?= Csrf::field() ?><button class="btn btn--sm btn--primary" type="submit"><?= e(__('Confirmer')) ?></button></form>
           <?php elseif ($e['validation_mode'] === 'creator'): ?>
@@ -171,6 +219,18 @@ $mailOld = $mailOld ?? ['subject' => '', 'body' => '', 'emails' => '', 'groups' 
           <form method="post" action="<?= e($ra . '/delete') ?>" data-confirm="<?= e(__("Supprimer l'inscription de %s ?", $who)) ?>"><?= Csrf::field() ?><button class="btn btn--sm btn--danger" type="submit"><?= e(__('Supprimer')) ?></button></form>
         </td>
       </tr>
+      <?php if ($hasAnswers): ?>
+      <tr class="answersrow" id="ans-<?= (int) $r['id'] ?>" data-detail-row hidden>
+        <td colspan="<?= 7 + count($colFields) ?>">
+          <dl class="answerslist">
+          <?php $any = false; foreach ($inputs as $f): $a = $answers[(int) $r['id']][$f['id']] ?? null; if (!$a) { continue; } $any = true; ?>
+            <div><dt><?= e($f['label_fr']) ?></dt><dd><?= nl2br(e($a['display'])) ?></dd></div>
+          <?php endforeach; ?>
+          <?php if (!$any): ?><div><dd class="muted"><?= e(__('Aucune réponse aux questions du formulaire.')) ?></dd></div><?php endif; ?>
+          </dl>
+        </td>
+      </tr>
+      <?php endif; ?>
     <?php endforeach; ?>
     </tbody>
   </table>

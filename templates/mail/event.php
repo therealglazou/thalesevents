@@ -28,6 +28,16 @@ $description = EventRepo::field($e, 'description', $lang);
   <tr><td style="height:4px;background:<?= $cyan ?>;font-size:0;line-height:0;">&nbsp;</td></tr>
   <tr><td style="padding:30px 32px 10px 32px;font-size:15px;line-height:1.6;">
     <?php if ($intro !== ''): ?><p style="margin:0 0 20px 0;"><?= $intro /* déjà échappé */ ?></p><?php endif; ?>
+    <?php if (!empty($recap)): ?>
+      <div style="margin:0 0 22px 0;padding:14px 16px;background:#f3f4f9;border-radius:6px;">
+        <div style="font-size:13px;font-weight:bold;color:<?= $navy ?>;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;"><?= e(I18n::t('your_answers', $lang)) ?></div>
+        <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;font-size:14px;">
+          <?php foreach ($recap as [$q, $a]): ?>
+            <tr><td style="padding:4px 12px 4px 0;color:#4a4f73;vertical-align:top;width:45%;"><?= e($q) ?></td><td style="padding:4px 0;vertical-align:top;white-space:pre-line;"><?= e($a) ?></td></tr>
+          <?php endforeach; ?>
+        </table>
+      </div>
+    <?php endif; ?>
     <?php if ($body !== ''): ?><div style="margin:0 0 20px 0;"><?= $body /* HTML filtré */ ?></div><?php endif; ?>
     <?php if ($details): ?>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f6fa;border-left:4px solid <?= $navy ?>;margin-bottom:22px;">
